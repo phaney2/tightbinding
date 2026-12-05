@@ -212,14 +212,24 @@ def compute_delta_Q(system: System, cfg: dict) -> dict:
                                         c is DC field direction
 
     With calc.save_kresolved the dict also carries the per-k integrand:
-      delta_Q_k[a][b][c] -> array(nk1*nk2, nef), unweighted, so that
+      delta_Q_k[a][b][c] -> array(nk1*nk2[*nk3], nef), unweighted, so that
                             delta_Q[a][b][c] == delta_Q_k[a][b][c].mean(0)
-      kpoints             -> array(nk1*nk2, 3), Cartesian, same order
-      nk_grid             -> array([nk1, nk2]); the k axis is C-ordered,
-                             so .reshape(nk1, nk2, nef) gives the map
+      kpoints             -> array(nk1*nk2[*nk3], 3), Cartesian, same order
+      nk_grid             -> array([nk1, nk2]) or array([nk1, nk2, nk3]);
+                             the k axis is C-ordered, so
+                             .reshape(*nk_grid, nef) gives the map
+
+    calc.nk takes 2 entries (2D grid in b1, b2) or 3 entries (3D grid,
+    adds b3).  [n1, n2, 1] is identical to [n1, n2].
     """
     calc = cfg['calc']
-    nk1, nk2 = calc['nk']
+    nk_cfg = [int(n) for n in calc['nk']]
+    if len(nk_cfg) not in (2, 3):
+        raise ValueError(
+            f"delta_Q: 'nk' needs 2 or 3 entries, got {calc['nk']!r}"
+        )
+    nk1, nk2 = nk_cfg[0], nk_cfg[1]
+    nk3 = nk_cfg[2] if len(nk_cfg) == 3 else 1
     eflist = np.asarray(calc['eflist'], dtype=float)
     kT = float(calc['kT'])
     eta = float(calc.get('eta', 0.0))
@@ -270,8 +280,8 @@ def compute_delta_Q(system: System, cfg: dict) -> dict:
     with_tau = (formulation == 'thermal')
 
     # Optional k-resolved output: keep the per-k integrand of delta_Q,
-    # before the 1/(nk1*nk2) BZ weight, so it can be plotted as a map.
-    # Off by default — it is an (nk1*nk2, nef) complex array per component
+    # before the 1/(nk1*nk2*nk3) BZ weight, so it can be plotted as a map.
+    # Off by default — it is an (nk1*nk2*nk3, nef) complex array per component
     # and the gather puts a full copy on every rank.
     save_kresolved = calc.get('save_kresolved', False)
     if not isinstance(save_kresolved, bool):
@@ -319,13 +329,16 @@ def compute_delta_Q(system: System, cfg: dict) -> dict:
         + (" (+ delta_Q_tau per unit tau)" if with_tau else "")
     )
 
-    b1, b2, _b3 = get_reciprocal_lattice(system.unitcell_vectors)
+    b1, b2, b3 = get_reciprocal_lattice(system.unitcell_vectors)
     # Periodic (endpoint-free) grid: db = b/nk with kc = 0..nk-1 tiles the BZ
-    # exactly once, so the 1/(nk1*nk2) weight is an unbiased BZ average.
+    # exactly once, so the 1/(nk1*nk2*nk3) weight is an unbiased BZ average.
     # (The old db = b/(nk-1) sampled both zone edges — duplicated boundary
     # lines gave an O(1/nk) systematic error in all BZ integrals.)
     db1 = b1 / nk1
     db2 = b2 / nk2 if nk2 > 1 else np.zeros(3)
+    # 3D grid only when asked for: with nk3 == 1 the b3 offset is dropped
+    # entirely, so 2D runs are bit-identical to the 2-entry form.
+    db3 = b3 / nk3
 
     # Initialize output: delta_Q[a][b][c] -> array(nef,)
     delta_Q = {}
@@ -341,10 +354,14 @@ def compute_delta_Q(system: System, cfg: dict) -> dict:
     for kc1 in range(nk1):
         for kc2 in range(nk2):
             tk = -b1 / 2 - b2 / 2 + db1 * kc1 + db2 * kc2
-            k_list.append(tk)
+            if nk3 == 1:
+                k_list.append(tk)
+                continue
+            for kc3 in range(nk3):
+                k_list.append(tk - b3 / 2 + db3 * kc3)
 
     total_jobs = len(k_list)
-    norm = 1.0 / (nk1 * nk2)
+    norm = 1.0 / (nk1 * nk2 * nk3)
 
     parallel.print_root(
         f"  Delta Q: {total_jobs} k-points on {parallel.size} rank(s)"
@@ -489,7 +506,8 @@ def compute_delta_Q(system: System, cfg: dict) -> dict:
                 )
         result['delta_Q_k'] = delta_Q_k
         result['kpoints'] = np.asarray(k_list, dtype=float)
-        result['nk_grid'] = np.array([nk1, nk2], dtype=int)
+        result['nk_grid'] = np.array(
+            [nk1, nk2] if len(nk_cfg) == 2 else [nk1, nk2, nk3], dtype=int)
 
     return result
 
