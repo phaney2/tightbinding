@@ -315,10 +315,11 @@ def load_delta_Q(path):
 
     Returns (result_dict, config_dict).
     result_dict has keys 'Q_tilde', 'delta_Q', 'delta_Q_terms',
-    'delta_Q_groups' (the terms regrouped into the connection /
-    gap-gradient / three-band pieces of delta_Q_multiband_expansion.pdf;
-    see calc.delta_Q.group_terms, which reconstructs it from
-    'delta_Q_terms' for files written before 2026-09-25), and
+    'delta_Q_groups' (the two-piece partition, connection (i') +
+    three_band [+ fermi_surface on the thermal path], evaluated literally
+    by the engine; for a file saved with the retired three-piece grouping
+    it is rebuilt from 'delta_Q_terms' with calc.delta_Q.group_terms, the
+    summed form, and a note is printed), and
     'delta_Q_tau' when the RTA transport piece was computed (thermal
     formulation; the values are per unit relaxation time).
 
@@ -356,6 +357,25 @@ def load_delta_Q(path):
             result[qty_name][d1].setdefault(d2, {})
             result[qty_name][d1][d2].setdefault(d3, {})
             result[qty_name][d1][d2][d3][tname] = data[key]
+    # Files written before 2026-12-05 store the retired three-piece split
+    # (connection / gap_gradient / three_band), or no groups at all.  The
+    # literal (i') cannot be recovered from their terms; fall back to the
+    # summed form, which equals it after BZ integration in an insulator.
+    groups = result.get('delta_Q_groups')
+    old = groups is None or any(
+        'gap_gradient' in g
+        for va in groups.values() for vb in va.values() for g in vb.values())
+    if old and 'delta_Q_terms' in result:
+        from .calc.delta_Q import group_terms
+        print(f"  [load_delta_Q] {path}: pre-2026-12-05 file; delta_Q_groups "
+              f"rebuilt from the terms (connection = old (i) + (ii), which "
+              f"is (i') only after BZ integration, insulators only)")
+        result['delta_Q_groups'] = {
+            a: {b: {c: group_terms(t) for c, t in vb.items()}
+                for b, vb in va.items()}
+            for a, va in result['delta_Q_terms'].items()}
+    elif old:
+        result.pop('delta_Q_groups', None)
     return result, cfg
 
 

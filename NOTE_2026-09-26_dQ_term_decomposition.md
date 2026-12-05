@@ -1,5 +1,15 @@
 # The three-piece decomposition of delta_Q
 
+> **Superseded 2026-12-05.** The code no longer reports this three-piece split.
+> Integrating piece (ii) by parts cancels half of piece (i) and leaves a
+> two-piece partition, connection (i′) + three-band (iii); `delta_Q_groups`
+> now holds `connection` and `three_band` (+ `fermi_surface` on the thermal
+> path), each evaluated literally per k, and the `gap_gradient` group is gone. See CLAUDE.md
+> ("The two-piece partition") and `dQ_ibp_partition_note.tex`. This note is
+> kept as the record of the three-piece analysis; its (iii) numbers stand, and
+> its (i) numbers equal the new connection piece wherever (ii) is zero
+> (a = b = c components, or BZ totals in C3 crystals).
+
 **2026-09-26.** Splitting `calc.type: delta_Q` into the three pieces of Eq. 1
 (metric part Eq. 17) of `delta_Q_multiband_expansion.pdf`, and measuring their
 BZ-integrated relative contributions.

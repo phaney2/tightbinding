@@ -613,9 +613,9 @@ identically; it dies exponentially in a gapped system.
 - `result['delta_Q_terms'][a][b][c][term]` → same shape, per-term breakdown.
   Terms: `T_Sipe_Delta`, `T_Sipe_d2H`, `T_Sipe_3band`, `T_Sipe_wannier_corr`,
   `T_Delta`, `T_3band`, plus `T_mix` (subspace) or `T_loop` (thermal).
-- `result['delta_Q_groups'][a][b][c][group]` → same shape, those terms
-  regrouped into the three pieces of Eq. 1 / Eq. 17 of
-  `delta_Q_multiband_expansion.pdf` (see below).
+- `result['delta_Q_groups'][a][b][c][group]` → same shape, the two-piece
+  partition `connection` + `three_band` (+ `fermi_surface` on the thermal
+  path), each evaluated from its own formula (see below).
 - `result['delta_Q_tau'][a][b][c]` → same shape; thermal formulation only,
   per unit τ.
 - `result['Q_tilde']` is present but always empty.
@@ -649,38 +649,55 @@ cost is `16 * N_k * nef` bytes per component *per rank*; the engine prints
 the size and warns above 512 MiB. Under MPI the gather restores grid order, so
 the output is identical to a serial run.
 
-**Three-piece decomposition.** `delta_Q_groups` splits the response the way
-`delta_Q_multiband_expansion.pdf` does:
+**Two-piece decomposition.** `delta_Q_groups` splits the response into
 
 | group | what it is |
 |---|---|
-| `connection` | the shift-current matrix element `r^a_pq r^{c;b}_qp` with a `1/ω` weight |
-| `gap_gradient` | `∂_b(1/ω_pq) × r^a_pq r^c_qp`; in the metric part this is (gap gradient) × (two-state Berry curvature), i.e. the Berry-curvature-dipole piece |
+| `connection` | `i Σ (W/ω_pq) [r^c_pq r^{b;a}_qp − r^{a;b}_pq r^c_qp]` — the generalized derivative acts only along the metric indices `a, b`; the field index `c` sits on a bare `r` |
 | `three_band` | closed three-band loops of position matrix elements; identically zero for a two-band model |
+| `fermi_surface` | thermal formulation only: the Fermi-surface remainder of the integration by parts (below); exponentially small in an insulator |
 
-The three sum to `delta_Q`. Read `Re` as the metric part `δg^{ab}` and `Im` as
-`-δΩ^{ab}/2`. Which engine term goes where is not obvious from the names —
-`T_Sipe_3band` is part of `connection`, not `three_band` — so use the grouping
-rather than adding term names by hand. For a result saved before 2026-09-25,
-rebuild it with `calc.delta_Q.group_terms(result['delta_Q_terms'][a][b][c])`.
-
-Two things to know before quoting a split:
-
-- `gap_gradient` vanishes identically whenever `a == c`, and its **BZ integral**
-  vanishes for any C3 crystal (in 2D it is a pseudovector in the free index).
-  It is 0.1% of MoS2 and exactly zero on the C3 honeycomb; break C3 and it
-  revives (8.9% under 30% uniaxial strain).
-- `connection` and `three_band` can cancel strongly — on MoS2 they are −18% and
-  +118% of `δQ_yyy`. The total is then far less sensitive to `eta_sos` than the
-  split is, so **converge `eta_sos` (≤ 1e-4 on MoS2) before reporting one**.
-
-`examples/dQ_term_groups.py <model>` prints the BZ-summed table:
+Read `Re` as the metric part `δg^{ab}` and `Im` as `-δΩ^{ab}/2`. Each group is
+evaluated from its own formula at every k. `delta_Q` itself, and the
+k-resolved `delta_Q_k`, are computed from the local formula, which differs
+from the sum of the groups by a total k-derivative. So **the groups add up to
+`delta_Q` only after BZ integration**: on a finite grid they close to the
+grid error, which the engine prints at the end of each run, e.g. (MoS2 with
+SOC, nk 120):
 
 ```
-python3 examples/dQ_term_groups.py honeycomb
-mpiexec -np 12 python3 examples/dQ_term_groups.py mos2 \
-    --mos2-dir /path/with/mos2_tb.dat --nk 200 --eta-sos 1e-4
+  [delta_Q] groups (connection + three_band + fermi_surface) close on the total to 3.22e-05 (max |delta_Q| 6.74e-01); the partition is a BZ identity, so this is grid error
 ```
+
+That mismatch shrinks with nk (exponentially on smooth gapped 2D models,
+like 1/nk or 1/nk² on real Wannier models with band touchings), and is always
+smaller than the grid error of the pieces themselves.
+
+This replaces the older three-piece split of `delta_Q_multiband_expansion.pdf`
+(connection / gap gradient or "Berry-curvature dipole" / three-band):
+integrating the gap-gradient piece by parts over the Brillouin zone cancels
+half of the old connection piece and leaves the `connection` above
+(derivation in `dQ_ibp_partition_note.tex`; check with
+`examples/check_dQ_ibp_partition.py`). In a metal the occupations depend on
+k and the integration by parts leaves the extra `fermi_surface` term. For
+`yyy`-type components (`a = b = c`), and for any component of a C3 crystal
+after BZ integration, the new `connection` equals the old one; on
+low-symmetry crystals (e.g. GeS) they differ.
+
+Result files written before 2026-12-05 hold the old groups; `load_delta_Q`
+replaces them with the summed form (old connection + gap gradient, equal to
+the new `connection` after BZ integration in an insulator) and prints a note.
+Re-run to get the literal groups.
+
+Things to know before quoting a split:
+
+- The `subspace` and `band` formulations evaluate `connection` without the
+  adiabatic `eta`; with `eta > 0` the closure has an extra O(eta) part.
+- `connection` and `three_band` can cancel strongly — on MoS2 they are −18%
+  and +118% of `δQ_yyy`. The total is then far less sensitive to `eta_sos`
+  than the split is, so **converge `eta_sos` (≤ 1e-4 on MoS2) before reporting
+  one**, and check an nk ladder: band touchings inside the occupied or
+  unoccupied manifold make the pieces converge much more slowly than the total.
 
 **Reloading:**
 

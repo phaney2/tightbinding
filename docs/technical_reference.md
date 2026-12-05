@@ -1024,39 +1024,56 @@ thermal path has its own assembly (the weights differ in *structure*, not just
 mask) but is pinned to the others by the insulator-limit regression in
 `examples/test_dQ_thermal.py`.
 
-#### `group_terms(terms) -> dict` and `NOTE_GROUPS`
+#### Two-piece partition: `delta_Q_groups`
 
-Regroups one `delta_Q_terms[a][b][c]` dict into the three pieces of Eq. 1
-(metric part Eq. 17) of `delta_Q_multiband_expansion.pdf`:
+`_process_kpoint(..., return_groups=True)` returns a fourth dict,
+`groups[a][b][c][name]` of shape `(nef,)`, evaluated literally at that k
+(engine sign `H' = -E·r` on top of the formulas below; `W_pq` = `f_p f_pq²`
+thermal, `f_p (1 - f_q)` subspace, `f_p` band):
 
-| group | pieces | engine terms |
+| group | formula | code |
 |---|---|---|
-| `connection` | (i) `i Σ r^a_pq r^{c;b}_qp / ω_pq` | `T_Sipe_Delta`, `T_Sipe_d2H`, `T_Sipe_3band`, `T_Sipe_wannier_corr` |
-| `gap_gradient` | (ii) `i Σ ∂_b(1/ω_pq) r^a_pq r^c_qp` | `T_Delta` |
-| `three_band` | (iii) closed three-band position loops | `T_3band`, `T_mix`, `T_loop` |
+| `connection` | (i′) `i Σ (W/ω_pq) [r^c_pq r^{b;a}_qp − r^{a;b}_pq r^c_qp]` | `_connection_prime(rmtx, dk_rmtx, W/ω, a, b, c)` |
+| `three_band` | (iii) closed three-band position loops | `T_3band` + `T_mix` / `T_loop` |
+| `fermi_surface` (thermal) | `−i Σ (1/ω_pq)[(∂_bW) r^a_pq r^c_qp − (∂_aW) r^c_pq r^b_qp]` | `_fermi_surface_ibp`, with `(∂_dW)/ω = f'_p v^d_pp f_pq F + 2 f_p F (f'_p v^d_pp − f'_q v^d_qq)` |
 
-The note's partition and the engine's are **the same**, despite the names:
-`T_Sipe_3band` is the three-band sum *inside* the Sipe generalized derivative
-and belongs to (i), while the genuine three-band loop is split across
-`T_3band` / `T_mix` / `T_loop` by the occupation of the intermediate band.
-`T_Delta` is (ii) because `Δ^b_pq = v^b_pp - v^b_qq` is exactly `∂_b ω_pq`.
-Group names absent from `terms` are skipped, so the three groups always sum to
-the same total as the input.
+`W/ω` is `f_p f_pq F` (thermal) or the mask times the Souza `inv_de`
+(subspace/band; the adiabatic `eta` is not applied). `dk_rmtx` is the full
+`r^{a;b}` including the Wannier correction. `compute_delta_Q` accumulates
+the groups over the grid next to `delta_Q`, returns them as
+`delta_Q_groups`, and prints the closure `max |Σ groups − delta_Q|`.
 
-`compute_delta_Q` calls this for every component and returns the result as
-`delta_Q_groups[a][b][c][group]`; `_save_delta_Q` writes it under the same
-5-part key shape as `delta_Q_terms` and `load_delta_Q` reads it back. For a
-file written before 2026-09-25, call `group_terms` on the loaded
-`delta_Q_terms` instead.
+The groups replace (2026-12-05) the three-piece split of
+`delta_Q_multiband_expansion.pdf` Eq. 1, whose (i) connection piece
+`i Σ r^a_pq r^{c;b}_qp / ω_pq` is the `T_Sipe_*` terms and whose (ii)
+gap-gradient ("Berry-curvature dipole") piece is `T_Delta`. Pointwise
 
-Verified piece by piece to 3e-16 against a direct band-basis evaluation of
-Eq. 1 in `examples/test_dQ_term_groups.py` (25 checks: group bookkeeping, a
-two-band control where (iii) is identically zero, a four-band insulator where
-all three are alive, both `subspace` and `thermal`, and the `.npz` round
-trip). `examples/dQ_term_groups.py` prints the BZ-summed table for a model.
-Caveat recorded there: on MoS2 the *total* is insensitive to `eta_sos` but the
-(i)/(iii) split is not, because those two pieces cancel — converge `eta_sos`
-below 1e-4 before quoting a split.
+    (i) + (ii) = connection + fermi_surface + ∂_b G^{ac} − ∂_a G^{cb},
+    G^{xy} = i Σ (W/ω) r^x_pq r^y_qp,
+
+so the groups sum to `delta_Q` (built from the `T_*` terms, pointwise
+exact) only after BZ integration; the closure is the grid error of the
+total-derivative sums (MoS2 SOC 1.2e-5 at nk 240, GeS SOC 1.9e-4 at
+240×288, relative to the largest component). On the subspace/band paths
+it has an extra O(eta) part. Certificates: `examples/test_dQ_thermal.py`
+[6] (pointwise identity incl. `fermi_surface` on a metal, h² convergence;
+FS dead in the insulator; BZ closure), `examples/test_wannier_gauge.py` [2]
+(groups gauge-covariant on all three paths),
+`examples/check_dQ_ibp_partition.py` (real Wannier models). Derivation:
+`dQ_ibp_partition_note.tex`.
+
+`T_Sipe_3band` is the three-band sum *inside* the Sipe generalized
+derivative, not part of `three_band`; `T_Delta` and the `T_Sipe_*` sum are
+not physical pieces by themselves.
+
+#### `group_terms(terms) -> dict` and `NOTE_GROUPS` (fallback)
+
+For result files written before 2026-12-05, which carry the three-piece
+groups. Returns `{'connection': T_Sipe_* + T_Delta, 'three_band': T_3band
++ T_mix + T_loop}` from a `delta_Q_terms[a][b][c]` dict — exact closure,
+but the connection entry equals the literal (i′) only after BZ
+integration, and only in an insulator. `load_delta_Q` calls it when it
+finds a `gap_gradient` group (or no groups) in a file, and prints a note.
 
 **Term names:** `T_Sipe_Delta`, `T_Sipe_d2H`, `T_Sipe_3band`,
 `T_Sipe_wannier_corr`, `T_Delta`, `T_3band` (+ `T_mix` in the subspace path,
@@ -1080,10 +1097,11 @@ which is what 2D systems (vacuum along `a3`) should use.
 (pinned by the thermal/subspace ratio = +1 regression).
 
 **Serialization:** `_save_delta_Q` writes the term decomposition and its
-three-piece regrouping under 5-part keys `delta_Q_terms.<a>.<b>.<c>.<term>`
+two-piece partition under 5-part keys `delta_Q_terms.<a>.<b>.<c>.<term>`
 and `delta_Q_groups.<a>.<b>.<c>.<group>`, and the k-resolved output under
 4-part keys `delta_Q_k.<a>.<b>.<c>` plus the bare keys `kpoints` / `nk_grid`.
-`load_delta_Q` handles 1-, 3-, 4- and 5-part keys, so all of it round-trips.
+`load_delta_Q` handles 1-, 3-, 4- and 5-part keys, so all of it round-trips
+(groups in a pre-2026-12-05 file are replaced by the `group_terms` fallback).
 (Before 2026-09-13 the loader handled only 3- and 4-part keys and silently
 dropped `delta_Q_terms` on reload.)
 

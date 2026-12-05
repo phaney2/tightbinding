@@ -462,98 +462,138 @@ so the cancellation theorem is exercised, not assumed); field+k finite-differenc
 certificate at 4e-7; RTA vs operator traces at 2e-16, TR selection rule to machine
 precision; insulator limit == subspace at 2e-16.
 
-### The three-piece decomposition (`delta_Q_multiband_expansion.pdf`)
+### The two-piece partition: connection (i′) + three-band (iii)
 
-That note's Eq. 1 (metric part Eq. 17) splits δQ into (i) a **connection** piece
-i Σ r^a_pq r^{c;b}_qp/ω_pq, (ii) a **gap-gradient** piece i Σ ∂_b(1/ω_pq) r^a_pq r^c_qp,
-and (iii) **three-band** loops. **This is the same partition the engine already had** —
-only the names mislead. Verified piece by piece to 3e-16 (`examples/test_dQ_term_groups.py`,
-25 checks, both formulations, 2-band and 4-band insulators):
+**This is the only partition the code reports** (decided 2026-12-05; idea due to Fei Xue).
+`compute_delta_Q` returns `delta_Q_groups[a][b][c]` = {`connection`, `three_band`} (plus
+`fermi_surface` on the thermal path), **each evaluated literally per k**:
 
-| note piece | engine terms |
-|---|---|
-| (i) connection | `T_Sipe_Delta + T_Sipe_d2H + T_Sipe_3band + T_Sipe_wannier_corr` |
-| (ii) gap gradient / Berry-curvature dipole | `T_Delta` |
-| (iii) three-band | `T_3band` + `T_mix` (subspace) / + `T_loop` (thermal) |
+    (i′)  connection  i Σ_pq (W/ω_pq) [ r^c_pq r^{b;a}_qp − r^{a;b}_pq r^c_qp ]
+    (iii) three-band  Σ_pq (r^c_qp/ω_pq) [ Σ_{q'≠q} r^a_pq' r^b_q'q − Σ_{p'≠p} r^a_p'q r^b_pp' ]
 
-Two traps: **`T_Sipe_3band` belongs to (i)**, not (iii) — it is the three-band sum
-*inside* the Sipe generalized derivative; and the actual three-band loop is split
-across two or three term names by the occupation of the intermediate band. `T_Delta`
-is (ii) because Δ^b_pq = v^b_pp − v^b_qq is exactly ∂_b ω_pq.
+(note sign H' = +E·r; the engine's overall −1 applies to both; W = f_p f_pq² thermal,
+f_p(1−f_q) subspace, f_p band). The generalized derivative acts only on the metric indices
+a, b; the field index c sits on a bare r. (iii) is identically zero for two bands.
+Derivation, conditions and numbers: `dQ_ibp_partition_note.tex` (PDF next to it,
+gitignored); certificate `examples/check_dQ_ibp_partition.py <model>` (pointwise and BZ);
+regression `examples/test_dQ_thermal.py` [6].
 
-`compute_delta_Q` now returns `delta_Q_groups[a][b][c][group]` alongside
-`delta_Q_terms` (saved and reloaded); `calc.delta_Q.group_terms()` rebuilds it from
-the terms of an older file. Driver: `examples/dQ_term_groups.py <model>`.
+**It replaces the three-piece split of `delta_Q_multiband_expansion.pdf`** (Eq. 1:
+(i) connection i Σ (W/ω) r^a r^{c;b}, (ii) gap gradient / "Berry-curvature dipole"
+i Σ ∂_b(1/ω) r^a r^c, (iii) three-band). Integrating (ii) by parts over the BZ cancels
+the r^{c;b}, r^{c;a} halves of (i) and leaves (i′). Pointwise
 
-**All three pieces are separately gauge invariant, in both senses** — which is the
-point of grouping at all. Under the *band phase* gauge each is a closed loop of
-covariant objects (for (i) that is what the −i(ξ_nn−ξ_mm) term in the Sipe derivative
-is for): invariant to 9e-17. Under the *atompos / Bloch-phase convention*, with the
-correction on: invariant to 6e-15, while the correction-off control is off by 81%.
-The individual `T_*` terms are covariant under band phases but **not** under the
-convention — `T_Sipe_wannier_corr` moves by 33% between gauges while the (i) group
-does not move at all. That is what "the `T_Sipe_*` split is gauge-dependent" means,
-and the three groups are the coarsest partition that is physically meaningful.
-Note the corollary: **gauge invariance is not operator independence.** Toggling
-`wannier_r` is not a gauge transformation — it changes the position operator itself —
-so there is no tension with the sensitivity recorded above. On the real MoS2 file,
-dQ_yyy with the correction *on* is -0.335574 in both the atomic and the lattice gauge
-(identical to 6 digits); with it *off* it is -0.357864 vs -1.457000, **a factor of 4**.
-`wannier_r: false` on `_tb.dat` is the wrong operator and is only well-defined because
-the loader pins `atompos` to the Wannier centres — it means "replace each WF by a point
-at its centre", a 6.2% approximation in that convention and a factor-4 ambiguity without
-it. Quote the corrected result; the uncorrected one is a spread diagnostic only. (Inert,
-and exact, for TB_simple point-like orbitals.)
+    (i) + (ii) = (i′) + FS + ∂_b G^{ac} − ∂_a G^{cb},   G^{xy} = i Σ (W/ω) r^x_pq r^y_qp,
+    FS = −i Σ (1/ω) [ (∂_bW) r^a_pq r^c_qp − (∂_aW) r^c_pq r^b_qp ]
 
-*The note's own δQ = F^{ab} + F^{ba} is loose* — Tr[(D_aT_c)†R_b] is conj(F^{ba}),
+(G periodic in the atomic gauge). **Do not report (i) or (ii) separately any more**; the
+`gap_gradient` group no longer exists. Historical record of the three-piece analysis:
+`NOTE_2026-09-26_dQ_term_decomposition.md`.
+
+**How the engine is organized.** `delta_Q` (and `delta_Q_k`) is still built from the
+`T_*` terms, which implement the pointwise three-piece formula — so the k-resolved map
+stays the *local* δQ(k), and production totals are unchanged. The groups are computed
+separately in `_process_kpoint(..., return_groups=True)` by `_connection_prime` and
+`_fermi_surface_ibp`; `three_band` is `T_3band` + `T_mix` (subspace) / `T_loop` (thermal).
+Consequences:
+- **The groups sum to `delta_Q` only after BZ integration.** Every run prints the closure
+  `|Σ groups − delta_Q|` vs `max |delta_Q|`. It is the grid error of the total-derivative
+  term: MoS2 SOC 1.9e-4 / 4.8e-5 / 1.2e-5 at nk 60/120/240, GeS SOC 7.2e-4 / 3.7e-4 /
+  1.9e-4 at 60×72 … 240×288 (algebraic: intra-manifold touchings), smooth gapped 2D models
+  exponential (round-off by nk 30 on the gapped honeycomb). Always below the grid error of
+  the pieces themselves.
+- **`fermi_surface`** (thermal only) is the integration-by-parts remainder from the
+  k-dependence of W. Exponentially small in an insulator (3e-130 at βE_gap = 80); O(1) in a
+  metal (0.08 on the random 5-band test metal), where (i′)+(iii) alone would not close.
+- **η.** The identity is an η = 0 statement. On the subspace/band paths (i′) uses the Souza
+  1/ω and ignores the adiabatic η, so closure there is grid error + O(η). At η = 0, the old
+  (i) on those paths equals the W-form above to 1e-16 (checked), so all three paths share
+  `_connection_prime`.
+- Gauge certificate (`test_wannier_gauge.py` [2]) now includes the groups: covariant to
+  1e-14 on all three paths.
+- **`T_Delta` alone is not a physical piece**, nor is the old (i) — neither survives the
+  integration by parts. `T_Sipe_3band` (three-band sum *inside* the Sipe derivative) is a
+  connection-type term, not part of `three_band`.
+- **Old result files** (before 2026-12-05) store the three-piece groups. `load_delta_Q`
+  detects `gap_gradient` and rebuilds `delta_Q_groups` from the terms with
+  `group_terms()` — the *summed* form connection := (i)+(ii), which equals (i′) only after
+  BZ integration and only in an insulator — and prints a note. Re-run to get literal groups.
+
+**Relation to the old numbers.** For a = b = c (yyy, xxx) T_Delta ≡ 0, so (i′) = old (i)
+pointwise, and on C3 crystals the BZ integral of (ii) vanishes, so (i′) = old (i) for
+every component of MoS2, the C3 honeycomb and the Liu models up to ~1e-3. On low-symmetry
+crystals they differ: GeS SOC 240×288, yyx old (i) +0.078 / (ii) −0.324 → (i′) −0.246;
+xyy = yxy old (i) −0.459 / (ii) +0.162 → (i′) −0.297; (iii) unchanged in all cases.
+
+**Both pieces are separately gauge invariant, in both senses** (built from covariant r and
+r^{a;b}; certificate above). Under the *band phase* gauge each is a closed loop of covariant
+objects (for the connection that is what the −i(ξ_nn−ξ_mm) term in the Sipe derivative is
+for): invariant to 9e-17. Under the *atompos / Bloch-phase convention*, with the correction
+on: invariant to 6e-15, while the correction-off control is off by 81%. The individual
+`T_*` terms are covariant under band phases but **not** under the convention —
+`T_Sipe_wannier_corr` moves by 33% between gauges while the connection group does not move
+at all. Note the corollary: **gauge invariance is not operator independence.** Toggling
+`wannier_r` is not a gauge transformation — it changes the position operator itself — so
+there is no tension with the sensitivity recorded above. On the real MoS2 file, dQ_yyy with
+the correction *on* is -0.335574 in both the atomic and the lattice gauge (identical to 6
+digits); with it *off* it is -0.357864 vs -1.457000, **a factor of 4**. `wannier_r: false`
+on `_tb.dat` is the wrong operator and is only well-defined because the loader pins
+`atompos` to the Wannier centres — it means "replace each WF by a point at its centre", a
+6.2% approximation in that convention and a factor-4 ambiguity without it. Quote the
+corrected result; the uncorrected one is a spread diagnostic only. (Inert, and exact, for
+TB_simple point-like orbitals.)
+
+*The multiband note's own δQ = F^{ab} + F^{ba} is loose* — Tr[(D_aT_c)†R_b] is conj(F^{ba}),
 which is what its Eq. 18 for δΩ requires and what the engine computes. Eq. 17 (δg) is
 unaffected.
 
 **BZ-summed weights of the metric part** (|piece| / Σ|piece| over the nonzero
 components; `eta_sos` ≤ 1e-4, converged in nk):
 
-| model | (i) connection | (ii) gap gradient | (iii) three-band |
-|---|---|---|---|
-| gapped honeycomb, 2 bands, C3 | 100% | 0 | 0 (identically) |
-| same + 30% uniaxial strain (C3 broken) | 91% | 8.9% | 0 (identically) |
-| random 4-band, 2 occ, no point group | 89.6% | 2.3% | 8.1% |
-| **MoS2 Wannier, 7 occ, correction on** | **13.6%** | **0.1%** | **86.3%** |
-| MoS2, correction off | 50.8% | 0.6% | 48.6% |
+| model | connection (i′) | three-band (iii) |
+|---|---|---|
+| gapped honeycomb, 2 bands, with or without 30% strain | 100% | 0 (identically) |
+| **MoS2 Wannier, no SOC, 7 occ, correction on** | **≈13.6%** | **86.3%** |
+| MoS2, no SOC, correction off | ≈51% | 48.6% |
+| MoS2 Wannier SOC, nk 240 | 10.2% | 89.8% |
+| GeS Wannier SOC, 240×288 | 30.4% | 69.6% |
 
-- **(ii) is zero whenever a = c** (pointwise: Im(r^a_pq r^c_qp) → Im|r^a|² = 0), and its
-  *BZ integral* vanishes for any C3 crystal — in 2D it is a pseudovector in the free
-  index. Hence ~0 on the C3 honeycomb and 0.1% on MoS2; breaking C3 revives it.
-- **(iii) dominates MoS2** — stronger than the note's "10–40% at generic k". δQ_yyy =
-  −0.33557 is (i) +0.06100 (−18.2%) + (iii) −0.39657 (+118.2%): the two pieces cancel.
+(The no-SOC MoS2 rows are carried over from the three-piece era, where (ii) was 0.1% /
+0.6%; "≈" marks the absorbed (ii).)
+
+- **(iii) dominates MoS2** — stronger than the multiband note's "10–40% at generic k".
+  δQ_yyy = −0.33557 is connection +0.06100 (−18.2%) + (iii) −0.39657 (+118.2%): the two
+  pieces cancel.
 - **Quote the split only at small `eta_sos`.** The total is insensitive (−0.335528 at
-  `eta_sos` 0.05 vs −0.335574 at 1e-5) but the split is not: (i)/(iii) = 8.5/91.4% at
+  `eta_sos` 0.05 vs −0.335574 at 1e-5) but the split is not: connection/(iii) = 8.5/91.4% at
   0.05, 13.6/86.3% at 1e-4, converged below that. The cancellation is what amplifies it.
 - `thermal` and `subspace` give identical splits on these insulators.
-- **Piece (i) on MoS2 is a 54x-cancelled residue** (pointwise rms 3.0, BZ average
-  0.056; the total cancels only 2.3x), because the pieces carry the large
+- **The connection piece on MoS2 is a 54x-cancelled residue** (yyy: pointwise rms 3.0, BZ
+  average 0.056; the total cancels only 2.3x), because the pieces carry the large
   intra-manifold position elements (rbar rms 1.77 A unocc-unocc, 0.91 A occ-occ vs
   0.36 A occ-unocc) that cancel between them. So the *uniformly small* Wannier
   correction (|a|/|rbar| = 17% occ-unocc, 3-4% intra-manifold) perturbs each piece
-  pointwise by rms 0.58 — ten times the surviving BZ average of (i) — which is why
-  (i) flips sign (-0.160 -> +0.061) while the total moves 6%. No other model shows
-  this: (i) and the total cancel by similar factors on the honeycomb, the Liu
-  models and a generic 4-band insulator. **Quote "the three-band piece dominates
-  MoS2", not the value of (i) to two digits** — it will move with the
-  Wannierization too. Full analysis: `NOTE_2026-09-26_dQ_term_decomposition.md` §5.4.
+  pointwise by rms 0.58 — ten times the surviving BZ average — which is why the connection
+  piece flips sign (-0.160 -> +0.061) while the total moves 6%. No other model shows
+  this. **Quote "the three-band piece dominates MoS2", not the value of the connection
+  piece to two digits** — it will move with the Wannierization too. Full analysis:
+  `NOTE_2026-09-26_dQ_term_decomposition.md` §5.4 (in old-(i) language; yyy is a = b = c,
+  so the numbers are the same).
 
 **The pieces carry intra-manifold denominators that δQ does not.** δQ itself only ever
-sees occ–unocc gaps — (∂_aP)_pq and (δP)_qp both carry f_pq. The note's residual blocks
-(its Eq. 10) do not: `Σ_{q'≠q} r^a_pq' r^b_q'q` has **both indices unoccupied** and
-`Σ_{p'≠p} r^a_p'q r^b_pp'` has **both occupied**, so piece (iii) carries 1/ω within each
-manifold and piece (i) the equal-and-opposite ones inside the Sipe sum rule (whose
-intermediate index runs over all bands). They cancel pointwise. Consequence: **where two
-bands touch inside a manifold, each piece diverges as 1/|δk| and the total does not.**
-The cusp is absolutely integrable in 2D, so each piece still has a well-defined BZ
-integral, but a uniform grid converges only O(h) with a coefficient set by where the grid
-falls relative to the touching — so the split scatters at the 1e-3 level while the total
-is converged to 7 digits. The note never saw this (its own 4-band check had minimum band
-separation 0.079). Check an nk ladder before quoting a split, and expect non-monotone
-outliers rather than noise.
+sees occ–unocc gaps — (∂_aP)_pq and (δP)_qp both carry f_pq. Piece (iii) does not:
+`Σ_{q'≠q} r^a_pq' r^b_q'q` has **both indices unoccupied** and `Σ_{p'≠p} r^a_p'q r^b_pp'`
+has **both occupied**, so (iii) carries 1/ω within each manifold and the connection piece
+the equal-and-opposite ones inside the Sipe sum rule for r^{a;b} (whose intermediate index
+runs over all bands) — the integration by parts does not remove them. They cancel
+pointwise. Consequence: **where two bands touch inside a manifold, each piece diverges as
+1/|δk| and the total does not.** The cusp is absolutely integrable in 2D, so each piece
+still has a well-defined BZ integral, but a uniform grid converges only O(h) with a
+coefficient set by where the grid falls relative to the touching — so the split scatters
+at the 1e-3 level while the total is converged to 7 digits (GeS SOC yyx connection:
+−0.251, −0.246 at 120×144, 240×288). SOC mirror-line degeneracies and 3D Weyl points do
+the same. Check an nk ladder before quoting a split, and expect non-monotone outliers
+rather than noise.
 
 ### Liu three-band TMD models (`examples/liu_tmd/`)
 
@@ -567,10 +607,11 @@ Full table and discussion: `examples/liu_tmd/RESULTS_dQ.md`; driver
 | **NN** | −0.015 … +0.006 | 40 – 98% |
 | MoTe2 TNN GGA (outlier) | −0.025 | 80% |
 
-- **(ii) is exactly zero in all 24** — to the last digit, as the a = c + C3 argument requires.
+- All 24 are yyy (a = b = c), where T_Delta ≡ 0: the connection piece is the old (i)
+  pointwise, so the RESULTS_dQ.md numbers stand unchanged in the two-piece language.
 - **NN and TNN are qualitatively different for δQ.** TNN is connection-dominated; NN is an
   order of magnitude smaller, usually of the *opposite sign*, and is a near-cancellation
-  dominated by the three-band piece (WSe2 NN GGA: (i) = −0.00019 vs (iii) = −0.01135).
+  dominated by the three-band piece (WSe2 NN GGA: connection = −0.00019 vs (iii) = −0.01135).
   **Do not use the NN parameterization for δQ.**
 - **MoTe2 TNN is functional-unstable**: GGA −0.025 (iii 80%) vs LDA +0.114 (iii 8.6%),
   where every other material agrees GGA/LDA to ~10%.

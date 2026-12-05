@@ -26,6 +26,15 @@ Implements the numerical certificate of delta_Q_metal_finite_T.pdf
     exponentially dead in the gapped limit; time-reversal rule
     Re[dQ_tau(k) + dQ_tau(-k)] = 0 on a real-hopping metal while the
     individual values are nonzero.
+6.  Two-piece partition, evaluated literally (delta_Q_groups): on the
+    random 5-band metal, the integration-by-parts identity
+        T_Sipe_* + T_Delta = connection + fermi_surface
+                             + d_b G^{ac} - d_a G^{cb}
+    pointwise, with G^{xy} = -i sum f_p f_pq F_pq r^x_pq r^y_qp from
+    independently built operators, central differences converging as
+    h^2; fermi_surface alive in the metal, dead in the insulator; three_band
+    == T_3band + T_loop; on a gapped honeycomb the BZ-summed groups close
+    on delta_Q to round-off.
 
 Run:  python3 examples/test_dQ_thermal.py
 """
@@ -469,12 +478,99 @@ def test_rta():
                 abs((tp + tm).real) / scale, 1e-10)
 
 
+# ---------------------------------------------------------------------------
+# 6: two-piece partition, evaluated literally
+# ---------------------------------------------------------------------------
+
+def _G_ibp(system, k, x, y, mu, kT):
+    """G^{xy} = -i sum_pq f_p f_pq F_pq r^x_pq r^y_qp (engine sign)."""
+    ek, _psi, _vm, _vv, de, _inv, rm = band_operators(system, k, ['x', 'y', 'z'])
+    f, _fp, _fpp, fd, F = _thermal_tables(ek, de, mu, kT)
+    return -1j * np.sum(f[:, None] * fd * F * rm[x] * rm[y].T)
+
+
+def test_two_piece_partition():
+    print("\n[6] Two-piece partition (literal connection (i') + three_band"
+          " + fermi_surface)")
+    syst = random_system(seed=11)
+    dirs = ['x', 'y', 'z']
+    mu, kT = 0.3, 0.3
+    res = {}
+    for k_off in (0.0, 0.37):
+        k = K0 + k_off
+        for ab, c in (('xy', 'z'), ('yy', 'x'), ('xz', 'x'), ('zz', 'z')):
+            a, b = ab
+            r, terms, _tau, groups = _process_kpoint(
+                syst, k, dirs, [ab], [c], np.array([mu]), kT, 1, 0.0,
+                eta_sos=1e-10, formulation='thermal', return_groups=True)
+            g = {n: v[0] for n, v in groups[a][b][c].items()}
+            t = {n: v[0] for n, v in terms[a][b][c].items()}
+            lhs = (sum(t[n] for n in ('T_Sipe_Delta', 'T_Sipe_d2H',
+                                      'T_Sipe_3band', 'T_Sipe_wannier_corr',
+                                      'T_Delta'))
+                   - g['connection'] - g['fermi_surface'])
+            fdres = []
+            for h in (2e-3, 1e-3):
+                def d(x, y, dirn):
+                    e = np.zeros(3)
+                    e['xyz'.index(dirn)] = h
+                    return (_G_ibp(syst, k + e, x, y, mu, kT)
+                            - _G_ibp(syst, k - e, x, y, mu, kT)) / (2 * h)
+                fdres.append(abs(lhs - (d(a, c, b) - d(c, b, a))))
+            scale = max(abs(g['connection']), abs(t['T_Delta']), 1e-30)
+            res[(k_off, ab, c)] = (fdres, scale, abs(g['fermi_surface']),
+                                   abs(g['three_band']
+                                       - t['T_3band'] - t['T_loop']))
+    worst = max(v[0][1] / v[1] for v in res.values())
+    ratio = (max(v[0][0] / v[1] for v in res.values())
+             / max(v[0][1] / v[1] for v in res.values()))
+    check_close("(i)+(ii) - (i') - FS == dG (rel, h/2, 8 channels)", worst, 1e-4)
+    check("  ... and the FD residual drops as h^2", 3.5 < ratio < 4.5,
+          f"worst-channel ratio {ratio:.2f}")
+    fs = max(v[2] for v in res.values())
+    check("fermi_surface is alive in the metal", fs > 1e-3, f"max {fs:.3e}")
+    check_close("three_band == T_3band + T_loop",
+                max(v[3] for v in res.values()), 1e-14)
+
+    sysh = honeycomb_system(m=0.4, T=1.0)  # gap 0.8
+    _r, _t, _tau, gins = _process_kpoint(
+        sysh, np.array([0.37, 0.11, 0.0]), ['x', 'y'], ['xy'], ['y'],
+        np.array([0.0]), 0.01, 1, 0.0, eta_sos=1e-10, formulation='thermal',
+        return_groups=True)
+    fs_ins = abs(gins['x']['y']['y']['fermi_surface'][0])
+    check("fermi_surface is dead in the insulator (beta*gap = 80)",
+          fs_ins < 1e-25, f"{fs_ins:.1e}")
+
+    closures = []
+    for nk in (30, 60):
+        cfg = {'calc': {'type': 'delta_Q', 'nk': [nk, nk], 'eflist': [0.0],
+                        'kT': 0.01, 'eta_sos': 1e-10,
+                        'components': ['xx', 'xy', 'yx', 'yy'],
+                        'field_direction': ['x', 'y']}}
+        out = compute_delta_Q(sysh, cfg)
+        worst_c, scale_c = 0.0, 0.0
+        for a in 'xy':
+            for b in 'xy':
+                for c in 'xy':
+                    tot = out['delta_Q'][a][b][c][0]
+                    gs = sum(out['delta_Q_groups'][a][b][c].values())[0]
+                    worst_c = max(worst_c, abs(gs - tot))
+                    scale_c = max(scale_c, abs(tot))
+        closures.append(worst_c / scale_c)
+    # Smooth, gapped, periodic: the total-derivative sums converge
+    # exponentially, so this is at round-off already on the coarse grid.
+    check("BZ: groups close on delta_Q (gapped honeycomb, nk 30 and 60)",
+          max(closures) < 1e-10,
+          f"rel {closures[0]:.1e}, {closures[1]:.1e}")
+
+
 if __name__ == '__main__':
     test_insulator_limit()
     test_trace_assembly()
     test_finite_difference()
     test_metallic_sanity()
     test_rta()
+    test_two_piece_partition()
     print()
     if FAILURES:
         print(f"{len(FAILURES)} FAILURE(S):")

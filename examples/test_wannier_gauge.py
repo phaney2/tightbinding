@@ -276,10 +276,13 @@ def run_chi2_slow(system, k, wannier_r, ef):
 
 def run_dq(system, k, wannier_r, ef, formulation):
     from tightbinding.calc.delta_Q import _process_kpoint
-    res, _terms, tau = _process_kpoint(
+    # The literal two-piece groups (connection (i'), three_band, and the
+    # thermal fermi_surface remainder) must be covariant too.
+    res, _terms, tau, groups = _process_kpoint(
         system, k, DIRS, ['xx', 'xy', 'yy'], ['x', 'y'], np.array(ef), 0.05,
-        len(ef), 0.05, eta_sos=1e-8, wannier_r=wannier_r, formulation=formulation)
-    return {'dQ': res, 'dQ_tau': tau if tau is not None else {}}
+        len(ef), 0.05, eta_sos=1e-8, wannier_r=wannier_r, formulation=formulation,
+        return_groups=True)
+    return {'dQ': res, 'dQ_tau': tau if tau is not None else {}, 'groups': groups}
 
 
 def run_qm(system, k, wannier_r, ef):

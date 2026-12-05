@@ -1,0 +1,335 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{hyperref}
+
+\newcommand{\bk}{\mathbf{k}}
+\newcommand{\dQ}{\delta Q}
+\newcommand{\BZ}{\mathrm{BZ}}
+\newcommand{\rr}[3]{r^{#1}_{#2#3}}
+\newcommand{\rd}[4]{r^{#1;#2}_{#3#4}}
+
+\title{From three pieces to two:\\
+an integration-by-parts repartition of $\delta Q^{ab}(c)$}
+\author{}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\section{Summary}
+
+The DC field-induced change of the quantum geometric tensor, $\dQ^{ab}(c)$, has been
+reported as the sum of three pieces (Eq.~1 of \texttt{delta\_Q\_multiband\_expansion.pdf}):
+(i) a \emph{connection} piece, (ii) a \emph{gap-gradient} (Berry-curvature-dipole) piece,
+and (iii) a \emph{three-band} piece.  This note shows that piece (ii), after an integration
+by parts over the Brillouin zone, cancels exactly against piece (i) except for a single
+term of the same connection type.  The result is a two-piece partition
+\begin{equation}
+  \dQ^{ab}(c) \;=\; \text{(i$'$)} + \text{(iii)},
+  \qquad
+  \text{(i$'$)} = i s \sum_{pq} \frac{W_{pq}}{\omega_{pq}}
+  \Big[ \rr{c}{p}{q}\, \rd{b}{a}{q}{p} \;-\; \rd{a}{b}{p}{q}\, \rr{c}{q}{p} \Big],
+  \label{eq:summary}
+\end{equation}
+in which the generalized derivative acts only along the metric indices $a,b$ and the field
+index $c$ appears only on a bare position matrix element.  Piece (iii) is unchanged.  The
+identity holds for the BZ integral (not pointwise).  With $k$-dependent occupation
+weights (a metal at finite $T$) the integration by parts leaves one more, Fermi-surface,
+term (Sec.~\ref{sec:metal}).  It has been verified numerically pointwise
+(to $h^2$ in a finite-difference step) and BZ-integrated, on synthetic models with and
+without a curved Wannier connection and on the SOC Wannier models of MoS$_2$ and GeS
+(Sec.~\ref{sec:numerics}).
+
+\section{Conventions}
+
+Bloch eigenstates $|p\rangle$ with energies $E_p(\bk)$; $\omega_{pq} = E_p - E_q$.
+\begin{itemize}
+  \item $\rr{a}{p}{q}$ ($p\neq q$): interband position matrix element.  For Wannier input
+    this is the corrected operator (bare $-i v^a_{pq}/\omega_{pq}$ plus the Wannier-gauge
+    term); nothing below depends on its explicit form.
+  \item $\Delta^a_{pq} = v^a_{pp} - v^a_{qq} = \partial_a \omega_{pq}$.
+  \item Generalized (covariant) derivative
+    $\rd{a}{b}{p}{q} = \partial_b \rr{a}{p}{q} - i(\xi^b_{pp} - \xi^b_{qq})\,\rr{a}{p}{q}$,
+    with $\xi$ the full intraband Berry connection.  It is Hermitian,
+    $(\rd{a}{b}{p}{q})^* = \rd{a}{b}{q}{p}$.  For a truncated Wannier basis
+    $r^{a;b} \neq r^{b;a}$ (the difference is the non-Abelian curvature $F^{ab}$ of the
+    Wannier connection); the two are kept distinct throughout.
+  \item Occupation weight $W_{pq} = f_p (f_p - f_q)^2$.  In an insulator
+    $W_{pq} = f_p(1 - f_q)$: $p$ occupied, $q$ empty.
+  \item Overall sign $s$: the formulas below are written as in the $H' = +E\cdot r$
+    derivation; the engine uses $H' = -E\cdot r$, i.e.\ $s = -1$.  The repartition is
+    linear and does not care.
+  \item $\mathrm{Re}\,\dQ^{ab} = \delta g^{ab}$ (metric part),
+    $\mathrm{Im}\,\dQ^{ab} = -\tfrac12 \delta\Omega^{ab}$.  Everything below holds for the
+    complex $\dQ$, hence for both parts separately.
+\end{itemize}
+
+\section{The three-piece partition}
+
+As assembled in the engine (\texttt{\_assemble\_delta\_Q\_thermal}), the two pieces that
+carry a $k$-derivative are
+\begin{align}
+  \text{(i)}  &= i s \sum_{pq} \frac{W_{pq}}{\omega_{pq}}
+      \Big[ \rr{a}{p}{q}\, \rd{c}{b}{q}{p} \;-\; \rd{c}{a}{p}{q}\, \rr{b}{q}{p} \Big],
+      \label{eq:i}\\
+  \text{(ii)} &= i s \sum_{pq} \frac{W_{pq}}{\omega_{pq}^2}
+      \Big[ \Delta^a_{pq}\, \rr{c}{p}{q}\, \rr{b}{q}{p}
+          \;-\; \Delta^b_{pq}\, \rr{a}{p}{q}\, \rr{c}{q}{p} \Big],
+      \label{eq:ii}
+\end{align}
+and (iii) collects the closed three-band loops.  In engine terms:
+
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+piece & name & engine terms \\
+\midrule
+(i)   & connection     & \texttt{T\_Sipe\_Delta + T\_Sipe\_d2H + T\_Sipe\_3band + T\_Sipe\_wannier\_corr} \\
+(ii)  & gap gradient   & \texttt{T\_Delta} \\
+(iii) & three-band     & \texttt{T\_3band} + \texttt{T\_loop} (thermal) / \texttt{T\_mix} (subspace) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Both (i) and (ii) have \emph{two} halves.  In (i) the derivative sits on the field leg,
+$r^{c;b}$ and $r^{c;a}$.  In (ii), using $-\Delta^b_{pq}/\omega_{pq}^2 = \partial_b(1/\omega_{pq})$,
+\begin{equation}
+  \text{(ii)} = i s \sum_{pq} W_{pq}
+  \Big[ \partial_b\!\Big(\frac{1}{\omega_{pq}}\Big) \rr{a}{p}{q}\, \rr{c}{q}{p}
+      \;-\; \partial_a\!\Big(\frac{1}{\omega_{pq}}\Big) \rr{c}{p}{q}\, \rr{b}{q}{p} \Big].
+  \label{eq:ii-grad}
+\end{equation}
+The $\Delta^b$ half is (gap gradient along $b$) $\times$ (two-state Berry curvature in
+$ac$) in the metric part --- the Berry-curvature-dipole reading.  The $\Delta^a$ half is
+its partner with $a \leftrightarrow b$ and $c$ moved.  Note that (ii) vanishes
+identically only for $a = b = c$; for $a = c \neq b$ the $\Delta^b$ half has no metric
+part but the $\Delta^a$ half does (e.g.\ GeS $yxy$, Table~\ref{tab:ges}).
+
+\section{Integration by parts}
+
+\paragraph{Product rule.}  For fixed $p \neq q$ the product $\rr{x}{p}{q}\,\rr{y}{q}{p}$
+is invariant under band phase changes.  Its ordinary derivative therefore equals the
+product rule with generalized derivatives, because the phase terms
+$-i(\xi^b_{pp}-\xi^b_{qq})$ and $-i(\xi^b_{qq}-\xi^b_{pp})$ cancel:
+\begin{equation}
+  \partial_b\big(\rr{x}{p}{q}\,\rr{y}{q}{p}\big)
+  = \rd{x}{b}{p}{q}\,\rr{y}{q}{p} + \rr{x}{p}{q}\,\rd{y}{b}{q}{p}.
+  \label{eq:product}
+\end{equation}
+Only the derivative index $b$ appears on both factors; no exchange $r^{x;b} \leftrightarrow
+r^{b;x}$ is needed, so the Wannier curvature $F$ plays no role here.
+
+\paragraph{The $\Delta^b$ half.}  With $W$ constant,
+\begin{align}
+  i s \sum W\, \partial_b\!\Big(\frac{1}{\omega_{pq}}\Big) \rr{a}{p}{q}\,\rr{c}{q}{p}
+  &= \partial_b G^{ac}
+   \;-\; i s \sum \frac{W}{\omega_{pq}}
+     \Big[ \rd{a}{b}{p}{q}\,\rr{c}{q}{p} + \underbrace{\rr{a}{p}{q}\,\rd{c}{b}{q}{p}}_{\text{cancels (i), 1st}} \Big],
+\end{align}
+with
+\begin{equation}
+  G^{xy}(\bk) = i s \sum_{pq} \frac{W_{pq}}{\omega_{pq}}\, \rr{x}{p}{q}\, \rr{y}{q}{p}.
+\end{equation}
+
+\paragraph{The $\Delta^a$ half.}  Likewise,
+\begin{align}
+  - i s \sum W\, \partial_a\!\Big(\frac{1}{\omega_{pq}}\Big) \rr{c}{p}{q}\,\rr{b}{q}{p}
+  &= -\partial_a G^{cb}
+   \;+\; i s \sum \frac{W}{\omega_{pq}}
+     \Big[ \underbrace{\rd{c}{a}{p}{q}\,\rr{b}{q}{p}}_{\text{cancels (i), 2nd}} + \rr{c}{p}{q}\,\rd{b}{a}{q}{p} \Big].
+\end{align}
+
+\paragraph{Result.}  Each half of (ii) cancels one half of (i) exactly.  Pointwise in $\bk$,
+\begin{equation}
+  \boxed{\;
+  \text{(i)} + \text{(ii)} \;=\; \text{(i$'$)} \;+\; \partial_b G^{ac} \;-\; \partial_a G^{cb}
+  \;}
+  \label{eq:pointwise}
+\end{equation}
+with (i$'$) as in Eq.~\eqref{eq:summary}.  The last two terms are total derivatives of
+functions that are periodic in $\bk$, so they integrate to zero over the BZ:
+\begin{equation}
+  \int_\BZ \big[\text{(i)} + \text{(ii)}\big] \;=\; \int_\BZ \text{(i$'$)},
+  \qquad
+  \dQ^{ab}(c) = \int_\BZ \big[\text{(i$'$)} + \text{(iii)}\big].
+\end{equation}
+
+\section{Conditions and caveats}
+
+\begin{enumerate}
+  \item \textbf{BZ integral only.}  Eq.~\eqref{eq:pointwise} shows that the two
+    partitions differ pointwise by $\partial_b G^{ac} - \partial_a G^{cb}$, which is
+    not small (it is comparable to the pieces themselves).  $k$-resolved maps of
+    (i$'$) and of (i)+(ii) are different; only their integrals agree.
+  \item \textbf{Periodicity of $G$.}  In the atomic gauge $H(\bk + \mathbf{G}) =
+    U H(\bk) U^\dagger$ with $U$ diagonal, so band-basis matrix elements, and hence
+    $G^{xy}$, are periodic.  Checked numerically to $10^{-18}$.
+  \item \textbf{Constant weights (insulators).}  The derivation above treats $W$ as
+    constant.  In an insulator at $T = 0$, $W_{pq} = f_p(1-f_q)$ is constant; in
+    the thermal formulation at $\beta E_{\rm gap} \gg 1$, $\partial W$ is exponentially
+    small.  \emph{In a metal} it is not, and the integration by parts leaves the
+    Fermi-surface term of Sec.~\ref{sec:metal}.
+  \item \textbf{Smoothness and grid convergence.}  $G$ involves only
+    occupied--unoccupied pairs and is bounded.  Where two bands \emph{within} a
+    manifold touch, $G$ is continuous but has a kink, so $\int \partial G = 0$ still
+    holds but a uniform grid converges only algebraically.  Such touchings are
+    generic in 3D (Weyl points) and occur along mirror lines in the SOC TMDs.  In 2D
+    models without them the grid converges exponentially.
+  \item \textbf{The intra-manifold singularity is not removed.}  (i$'$) still contains
+    $r^{a;b}$, whose Sipe sum runs over all intermediate bands and so contains
+    intra-manifold $1/\omega$ factors.  (i$'$) and (iii) therefore still diverge
+    individually as $1/|\delta\bk|$ at intra-manifold touchings and cancel each other
+    there, as (i) and (iii) did.  The repartition removes piece (ii); it does not
+    change the conditioning of the (connection)/(three-band) split.
+  \item \textbf{Wannier correction.}  Only Eq.~\eqref{eq:product} is used, which needs
+    $r^{a;b}$ to be the covariant derivative of the (corrected) $r$.  That is what the
+    gauge-covariance certificate establishes, and it is confirmed here directly
+    (Sec.~\ref{sec:numerics}).
+\end{enumerate}
+
+\section{Metals: the Fermi-surface remainder}
+\label{sec:metal}
+
+Keeping $\partial W$ in the integration by parts, $W\,\partial_b(1/\omega)\,X =
+\partial_b(WX/\omega) - (\partial_b W)X/\omega - (W/\omega)\,\partial_b X$, so
+Eq.~\eqref{eq:pointwise} acquires one more term,
+\begin{equation}
+  \text{(i)} + \text{(ii)} = \text{(i$'$)} + \text{(FS)}
+    + \partial_b G^{ac} - \partial_a G^{cb},
+  \qquad
+  \text{(FS)} = -\,i s \sum_{pq} \frac{1}{\omega_{pq}}
+  \Big[ (\partial_b W_{pq})\, \rr{a}{p}{q} \rr{c}{q}{p}
+       - (\partial_a W_{pq})\, \rr{c}{p}{q} \rr{b}{q}{p} \Big],
+  \label{eq:fs}
+\end{equation}
+with $G$ now built from the $k$-dependent $W$.  For the thermal weight
+$W_{pq} = f_p f_{pq}^2$ and $F_{pq} = f_{pq}/\omega_{pq}$,
+\begin{equation}
+  \frac{\partial_d W_{pq}}{\omega_{pq}}
+  = f'_p v^d_{pp}\, f_{pq} F_{pq} + 2 f_p F_{pq}\,\big(f'_p v^d_{pp} - f'_q v^d_{qq}\big),
+\end{equation}
+which is regular at degeneracies and carries $f'$, so (FS) lives on the Fermi surface and
+is exponentially small in an insulator.  It is not cancelled by anything else: the $f'$
+cancellation proven for the total concerns $\dQ$, not this repartition.  In a metal the
+BZ-integrated $\dQ$ is therefore (i$'$) $+$ (FS) $+$ (iii).  Eq.~\eqref{eq:fs} holds
+pointwise to $h^2$ on a random complex 5-band metal ($\beta = 3$, $\mu$ inside the
+bands; residual ratio $4.00$ between steps $h$ and $h/2$, with $|\text{(FS)}|$ up to
+$0.08$ against pieces of order $1$).
+
+\section{Implementation}
+
+The engine reports \texttt{delta\_Q\_groups} $=$ \{\texttt{connection}, \texttt{three\_band}\},
+plus \texttt{fermi\_surface} on the thermal path, each evaluated from its own formula at every
+$k$ ((i$'$) by \texttt{\_connection\_prime}, (FS) by \texttt{\_fermi\_surface\_ibp}).  The
+total $\dQ$ and its $k$-resolved map are still built from the pointwise formula (i)$+$(ii)$+$(iii),
+so the map is the local $\dQ(\bk)$.  The groups therefore close on the total only after BZ
+integration; every run prints the residual, which is the grid error of
+$\sum_\bk(\partial_b G^{ac} - \partial_a G^{cb})$ (Sec.~\ref{sec:numerics}).  The subspace and
+band formulations use the same (i$'$) with $W = f_p(1-f_q)$ and $W = f_p$ respectively (their
+(i) agrees with that form to $10^{-16}$ at $\eta = 0$); the identity is an $\eta = 0$
+statement, so with adiabatic broadening their closure has an additional $O(\eta)$ part.
+On MoS$_2$ SOC at $n_k = 120$ the literal groups reproduce the values of the checker to all
+printed digits (yyy (i$'$) $= +0.08980797$), and the closure is $3.2\times10^{-5}$ of the
+largest component.
+
+\section{Properties of the two-piece form}
+
+\begin{itemize}
+  \item \textbf{Index structure.}  In (i$'$) the generalized derivative is taken only
+    along the metric indices ($r^{a;b}$, $r^{b;a}$); the field index $c$ enters only
+    through the bare dipole $r^c$.  In (i) it was the reverse ($r^{c;b}$, $r^{c;a}$).
+  \item \textbf{Gauge invariance.}  (i$'$) is a closed loop of covariant objects and is
+    invariant pointwise under band phases and under the orbital-centre (atompos)
+    convention, like (i), (ii), (iii).
+  \item \textbf{When nothing changes.}  (ii) vanishes identically for $a = b = c$, so
+    (i$'$) $=$ (i) for those components.  For a crystal with $C_3$ the BZ integral of
+    (ii) vanishes, so (i$'$) $=$ (i) numerically for all components (MoS$_2$ to
+    $\sim\!10^{-3}$ because its Wannier centres break $C_3$).
+  \item \textbf{Two-band models.}  (iii) $\equiv 0$, so $\dQ = $ (i$'$) entirely.
+\end{itemize}
+
+\section{Numerical verification}
+\label{sec:numerics}
+
+Driver: \texttt{examples/check\_dQ\_ibp\_partition.py}.  It wraps the engine's thermal
+assembly, so (i), (ii), (iii) and (i$'$) are all built from the same $r$ and $r^{a;b}$ as
+production runs (Wannier correction on).  Thermal formulation, $\beta E_{\rm gap} \gg 1$.
+
+\paragraph{Pointwise.}  Eq.~\eqref{eq:pointwise} checked against central differences of
+$G$ at three random $\bk$ per model, steps $h = 10^{-3}$ and $h/2$.  On every component of
+every model the residual falls by a factor $4.00$ when $h$ is halved (pure $O(h^2)$
+finite-difference error); worst relative residual at $h/2$: strained honeycomb
+$5\times10^{-6}$, random 4-band 2D $1.3\times10^{-6}$ and 3D $1.4\times10^{-6}$, random
+4-band with curved Wannier connection $1.2\times10^{-6}$, MoS$_2$ SOC
+$1.8\times10^{-6}$, GeS SOC $1.5\times10^{-5}$.
+
+\paragraph{BZ integral.}  $|\,\text{(i)}+\text{(ii)} - \text{(i$'$)}\,|$ divided by the
+largest component, on the engine's periodic grid:
+
+\begin{center}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lll}
+\toprule
+model & $n_k$ & residual (e$-n$ = $\times10^{-n}$) \\
+\midrule
+strained honeycomb (2 bands, gap 0.2) & 120 / 240 / 480 & 1.4e-2 / 1.6e-6 / 1.6e-8 \\
+random 4-band, 2D, 2 occ.                            & 30 / 60 / 120   & 2.9e-3 / 1.8e-7 / 2.9e-9 \\
+\quad + curved Wannier conn.\ ($F \neq 0$)       & 30 / 60 / 120   & 1.3e-3 / 8.1e-8 / 5.6e-10 \\
+random 4-band, 3D (Weyl points)                      & 8 / 12 / 16 / 24 & 1.4e-1 / 2.0e-2 / 3.9e-3 / 3.6e-3 \\
+MoS$_2$ SOC (22 WF)                                  & 60 / 120 / 240  & 1.9e-4 / 4.8e-5 / 1.2e-5 \\
+GeS SOC (32 WF)                                      & $60\!\times\!72$ / $120\!\times\!144$ / $240\!\times\!288$ & 7.2e-4 / 3.7e-4 / 1.9e-4 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Smooth gapped 2D models converge exponentially.  Models with intra-manifold band
+touchings (3D random, SOC) converge algebraically --- MoS$_2$ by $\times 4$ and GeS by
+$\times 2$ per doubling of $n_k$ --- as expected from caveat 4.  The small-gap honeycomb needs $n_k \gtrsim 240$
+before its integrand peaks are resolved at all --- at $n_k = 60$ even its total $\dQ_{xxy}$
+is off by a third.  At $n_k = 60$ the MoS$_2$ and GeS totals reproduce the production
+values ($\dQ_{yyy} = -0.674070$, $\dQ_{xxx} = -0.647736$), and at the finest grids
+the GeS three-piece split matches the production run.  The pieces themselves are less
+well converged than the totals (GeS $yyx$: (i) $= -0.047, +0.073, +0.078$ on the three
+grids), which is the intra-manifold conditioning of caveat 5, not the repartition.
+
+\paragraph{The repartition in practice.}  GeS has no $C_3$, so (ii) is large there:
+\begin{table}[H]
+\centering
+\begin{tabular}{lrrrr|rr}
+\toprule
+ & \multicolumn{4}{c|}{three pieces} & \multicolumn{2}{c}{two pieces} \\
+comp & total & (i) & (ii) & (iii) & (i$'$) & (iii) \\
+\midrule
+$xxx$ & $-0.6473$ & $-1.4745$ & $0$      & $+0.8272$ & $-1.4745$ & $+0.8272$ \\
+$yyx$ & $+1.2973$ & $+0.0778$ & $-0.3241$ & $+1.5436$ & $-0.2460$ & $+1.5436$ \\
+$xyy = yxy$ & $+1.1732$ & $-0.4593$ & $+0.1620$ & $+1.4705$ & $-0.2974$ & $+1.4705$ \\
+\bottomrule
+\end{tabular}
+\caption{GeS SOC, $\dQ^{ab}(c)$ per cell (both spins), real parts, $n_k = $ $240\times288$.}
+\label{tab:ges}
+\end{table}
+
+\noindent For MoS$_2$ (approximately $C_3$) the change is at the $10^{-3}$ level:
+\begin{center}
+\begin{tabular}{lrrrr|rr}
+\toprule
+comp & total & (i) & (ii) & (iii) & (i$'$) & (iii) \\
+\midrule
+$yyy$ & $-0.6741$ & $+0.0873$ & $0$ & $-0.7614$ & $+0.0873$ & $-0.7614$ \\
+$xxy$ & $+0.6695$ & $-0.0707$ & $-0.0006$ & $+0.7408$ & $-0.0712$ & $+0.7408$ \\
+$yxx = xyx$ & $+0.6572$ & $-0.0912$ & $+0.0003$ & $+0.7481$ & $-0.0909$ & $+0.7481$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+($n_k = 240$; the residual (ii) is the $C_3$ breaking of the Wannier centres.)
+
+\section*{Acknowledgment}
+
+We thank Fei Xue for pointing out that integrating the gap-gradient piece by parts
+leads to this simpler partition.
+
+\end{document}

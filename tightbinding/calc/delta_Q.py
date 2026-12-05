@@ -103,6 +103,14 @@ _TERM_NAMES_THERMAL = _TERM_NAMES_BAND + ('T_loop',)
 _FORMULATIONS = ('thermal', 'subspace', 'band')
 
 
+def _group_names(formulation):
+    """delta_Q_groups keys: the two-piece partition, plus the
+    integration-by-parts Fermi-surface remainder on the thermal path."""
+    if formulation == 'thermal':
+        return ['connection', 'three_band', 'fermi_surface']
+    return ['connection', 'three_band']
+
+
 def _term_names(formulation):
     if formulation == 'thermal':
         return list(_TERM_NAMES_THERMAL)
@@ -111,56 +119,70 @@ def _term_names(formulation):
     return list(_TERM_NAMES_BAND)
 
 
-# Regrouping of the T_* terms into the three pieces of Eq. 1 / Eq. 17 of
-# delta_Q_multiband_expansion.pdf.  Verified to 2e-16 per piece against a
-# direct band-basis evaluation of Eq. 1, on a 2-band and a 4-band insulator,
-# for both the 'subspace' and 'thermal' assemblies (see
-# examples/test_dQ_term_groups.py).
+# Two-piece partition of delta_Q: connection (i') + three-band (iii).
+# Derivation and checks: dQ_ibp_partition_note.tex; certificate
+# examples/check_dQ_ibp_partition.py.  (Engine sign H' = -E·r: every piece
+# below carries the engine's overall -1.)  W_pq = f_p f_pq^2 (thermal),
+# f_p (1 - f_q) (subspace), f_p (band).
 #
-#   connection    (i)   i Σ_pq r^a_pq r^{c;b}_qp / ω_pq
-#                       the shift-current matrix element with a 1/ω weight.
-#                       This is the WHOLE Sipe generalized derivative, so
-#                       T_Sipe_3band — the three-band sum *inside* r^{c;b} —
-#                       belongs here, NOT under 'three_band'.
-#   gap_gradient  (ii)  i Σ_pq ∂_b(1/ω_pq) r^a_pq r^c_qp
-#                       ∂_b ω_pq = v^b_pp - v^b_qq = Δ^b_pq, which is why the
-#                       code term is called T_Delta.  Since
-#                       Im(r^a_pq r^c_qp) = -Ω^{qp}_ac/2, in the metric part
-#                       this is (gap gradient) x (two-state Berry curvature) —
-#                       the "Berry-curvature dipole" piece, whose dipole form
-#                       follows from an integration by parts that is not
-#                       needed numerically (only the BZ integral is used).
-#   three_band    (iii) Σ_pq (r^c_qp/ω_pq) [Σ_{q'≠q} r^a_pq' r^b_q'q
-#                                           - Σ_{p'≠p} r^a_p'q r^b_pp']
-#                       closed three-band loops of position matrix elements.
-#                       Identically zero for two bands.  The engine splits it
-#                       by the occupation of the intermediate band, so all of
-#                       T_3band / T_mix / T_loop land here.
+#   connection     (i')  i Σ_pq (W/ω_pq) [ r^c_pq r^{b;a}_qp - r^{a;b}_pq r^c_qp ]
+#                        The generalized derivative acts only along the
+#                        metric indices a, b; the field index c sits on a
+#                        bare r.  `_connection_prime`.
+#   three_band     (iii) Σ_pq (r^c_qp/ω_pq) [Σ_{q'≠q} r^a_pq' r^b_q'q
+#                                             - Σ_{p'≠p} r^a_p'q r^b_pp']
+#                        Closed three-band loops; identically zero for two
+#                        bands.  The engine splits it by the occupation of
+#                        the intermediate band: T_3band + T_mix / T_loop.
+#   fermi_surface        thermal path only:
+#                        -i Σ_pq (1/ω_pq) [(∂_b W) r^a_pq r^c_qp
+#                                          - (∂_a W) r^c_pq r^b_qp],
+#                        the remainder of the integration by parts when W
+#                        depends on k.  Exponentially small in an insulator.
+#                        `_fermi_surface_ibp`.
+#
+# The groups are evaluated LITERALLY, per k, by _process_kpoint
+# (return_groups=True) — they are not a regrouping of the T_* terms.  The
+# T_* terms (which build delta_Q, and delta_Q_k) implement the older
+# three-piece form of delta_Q_multiband_expansion.pdf Eq. 1: T_Sipe_* is
+# (i) i Σ (W/ω)[r^a r^{c;b} - r^{c;a} r^b] and T_Delta is (ii)
+# i Σ W[∂_b(1/ω) r^a r^c - ∂_a(1/ω) r^c r^b].  Pointwise
+#
+#     (i) + (ii)  =  (i') + fermi_surface + ∂_b G^{ac} - ∂_a G^{cb},
+#     G^{xy} = i Σ (W/ω) r^x_pq r^y_qp   (periodic in the atomic gauge),
+#
+# so the groups sum to delta_Q only after BZ integration; on a grid they
+# close to the grid error of the total-derivative term (MoS2 SOC 1e-5 at
+# nk 240, GeS SOC 2e-4 at 240x288, relative to the largest component),
+# printed at the end of every run.  delta_Q itself (and delta_Q_k) keeps
+# the pointwise formula, so the k-resolved map is the local δQ(k).
+#
+# The identity is an η = 0 statement: on the subspace/band paths (i') is
+# evaluated with the Souza 1/ω and ignores the adiabatic η, so closure
+# there is grid error + O(η).
+#
+# NOTE_GROUPS / group_terms() are the FALLBACK for files written before
+# 2026-12-05, whose groups were the three-piece split and whose terms do
+# not determine (i') pointwise: connection := (i) + (ii), equal to (i')
+# after BZ integration in an insulator.  T_Delta is not a physical piece
+# by itself.
 NOTE_GROUPS = {
     'connection': ('T_Sipe_Delta', 'T_Sipe_d2H', 'T_Sipe_3band',
-                   'T_Sipe_wannier_corr'),
-    'gap_gradient': ('T_Delta',),
+                   'T_Sipe_wannier_corr', 'T_Delta'),
     'three_band': ('T_3band', 'T_mix', 'T_loop'),
 }
 
 
 def group_terms(terms):
-    r"""Regroup a `delta_Q_terms[a][b][c]` dict into the note's 3 pieces.
+    r"""Two-piece groups from a `delta_Q_terms[a][b][c]` dict — FALLBACK.
 
-    `terms` maps term name -> array(nef,) (or any addable value).  Returns
-    {'connection': ..., 'gap_gradient': ..., 'three_band': ...}; names absent
-    from `terms` (T_mix / T_loop, depending on the formulation) are skipped,
-    and the three groups sum to the same total as the input.
-
-    The grouping reproduces Eq. 1 of `delta_Q_multiband_expansion.pdf` piece
-    by piece for the T=0 insulator, up to the engine's overall -1 (H' = -E·r
-    against the note's δH = +r^c).  The note's own δQ = F^ab + F^ba is loose:
-    its Eq. 18 for δΩ requires F^ab + (F^ba)*, which is what the engine
-    computes; Eq. 17 for the metric part δg is unaffected either way.
-
-    On the `band` formulation the pieces are still the ones assembled from
-    the same pair integrands, but the object being decomposed is
-    Σ_n f_n δQ_n, not the occupied-projector δQ the note derives.
+    For result files written before 2026-12-05 only; new runs evaluate the
+    groups literally (see the comment above NOTE_GROUPS).  Returns
+    {'connection': (i) + (ii), 'three_band': (iii)}, which sum exactly to
+    the input total; the connection entry equals the literal (i') only
+    after BZ integration, and only in an insulator (in a metal it also
+    holds the Fermi-surface remainder).  Names absent from `terms`
+    (T_mix / T_loop, depending on the formulation) are skipped.
     """
     out = {}
     for group, names in NOTE_GROUPS.items():
@@ -392,9 +414,12 @@ def compute_delta_Q(system: System, cfg: dict) -> dict:
     #             three-band sums live under 'T_3band').
     TERM_NAMES = _term_names(formulation)
 
+    GROUPS = _group_names(formulation)
+
     # Local accumulators
     local_dQ = {}
     local_dQ_terms = {}
+    local_dQ_groups = {}
     local_dQ_tau = {} if with_tau else None
     for ab in ab_pairs:
         a, b = ab
@@ -402,10 +427,14 @@ def compute_delta_Q(system: System, cfg: dict) -> dict:
         local_dQ[a].setdefault(b, {})
         local_dQ_terms.setdefault(a, {})
         local_dQ_terms[a].setdefault(b, {})
+        local_dQ_groups.setdefault(a, {})
+        local_dQ_groups[a].setdefault(b, {})
         for c in field_dirs:
             local_dQ[a][b][c] = np.zeros(nef, dtype=complex)
             local_dQ_terms[a][b][c] = {t: np.zeros(nef, dtype=complex)
                                        for t in TERM_NAMES}
+            local_dQ_groups[a][b][c] = {g: np.zeros(nef, dtype=complex)
+                                        for g in GROUPS}
         if local_dQ_tau is not None:
             local_dQ_tau.setdefault(a, {})
             local_dQ_tau[a].setdefault(b, {})
@@ -434,11 +463,12 @@ def compute_delta_Q(system: System, cfg: dict) -> dict:
                 print(f"  k-point {done}/{total_local} on rank 0 "
                       f"({100 * done / total_local:.0f}%)")
 
-        kpt, kpt_terms, kpt_tau = _process_kpoint(
+        kpt, kpt_terms, kpt_tau, kpt_groups = _process_kpoint(
             system, tk, dir_chars, ab_pairs, field_dirs,
             eflist, kT, nef, eta, eta_sos=eta_sos,
             wannier_r=wannier_r,
             formulation=formulation,
+            return_groups=True,
         )
 
         for ab in ab_pairs:
@@ -447,6 +477,8 @@ def compute_delta_Q(system: System, cfg: dict) -> dict:
                 local_dQ[a][b][c] += kpt[a][b][c] * norm
                 for t in TERM_NAMES:
                     local_dQ_terms[a][b][c][t] += kpt_terms[a][b][c][t] * norm
+                for g in GROUPS:
+                    local_dQ_groups[a][b][c][g] += kpt_groups[a][b][c][g] * norm
                 if local_dQ_tau is not None:
                     local_dQ_tau[a][b][c] += kpt_tau[a][b][c] * norm
                 if local_dQ_k is not None:
@@ -476,17 +508,31 @@ def compute_delta_Q(system: System, cfg: dict) -> dict:
                     local_dQ_tau[a][b][c]
                 )
 
-    # Eq. 1 / Eq. 17 of delta_Q_multiband_expansion.pdf: connection,
-    # gap gradient (Berry-curvature dipole) and three-band loops.  Pure
-    # regrouping of delta_Q_terms, kept alongside it so a run is
-    # self-describing; group_terms() does the same for a loaded result.
+    # Two-piece partition, evaluated literally (see NOTE_GROUPS).  It sums
+    # to delta_Q only after BZ integration, so report how well it closes
+    # on this grid.
     delta_Q_groups = {}
+    closure = 0.0
+    scale = 0.0
     for ab in ab_pairs:
         a, b = ab
         delta_Q_groups.setdefault(a, {})
         delta_Q_groups[a].setdefault(b, {})
         for c in field_dirs:
-            delta_Q_groups[a][b][c] = group_terms(delta_Q_terms[a][b][c])
+            delta_Q_groups[a][b][c] = {
+                g: parallel.reduce_sum_complex_array(
+                    local_dQ_groups[a][b][c][g])
+                for g in GROUPS}
+            gsum = sum(delta_Q_groups[a][b][c].values())
+            closure = max(closure, float(np.max(np.abs(
+                gsum - delta_Q[a][b][c]))))
+            scale = max(scale, float(np.max(np.abs(delta_Q[a][b][c]))))
+    parallel.print_root(
+        f"  [delta_Q] groups ({' + '.join(GROUPS)}) close on the total to "
+        f"{closure:.2e} (max |delta_Q| {scale:.2e}); the partition is a "
+        f"BZ identity, so this is grid error"
+        + (" plus O(eta)" if formulation != 'thermal' and eta != 0 else "")
+    )
 
     result = {'Q_tilde': {}, 'delta_Q': delta_Q,
               'delta_Q_terms': delta_Q_terms,
@@ -519,11 +565,15 @@ def compute_delta_Q(system: System, cfg: dict) -> dict:
 def _process_kpoint(system, k, dir_chars, ab_pairs, field_dirs,
                     eflist, kT, nef, eta, eta_sos=ETA_SOS_DEFAULT,
                     deg_thr=None, wannier_r=WANNIER_R_DEFAULT,
-                    dQ_occupied_subspace=None, formulation=None):
+                    dQ_occupied_subspace=None, formulation=None,
+                    return_groups=False):
     """Process a single k-point: diagonalize, build operators, assemble dQ.
 
     Returns (result, result_terms, result_tau); result_tau holds the RTA
     transport piece PER UNIT tau on the thermal path, None otherwise.
+    With return_groups=True a fourth item, result_groups[a][b][c][group],
+    holds the two-piece partition evaluated literally (see NOTE_GROUPS):
+    it sums to `result` only after BZ integration.
 
     Near-degeneracy handling uses Souza Lorentzian regularization:
       inv_de[n,m] = w_{nm} / (w_{nm}^2 + eta_sos^2)
@@ -624,8 +674,16 @@ def _process_kpoint(system, k, dir_chars, ab_pairs, field_dirs,
     result = {}
     result_terms = {}
     result_tau = {} if formulation == 'thermal' else None
+    GROUPS = _group_names(formulation)
+    result_groups = {} if return_groups else None
     for ab in ab_pairs:
         a, b = ab
+        if result_groups is not None:
+            result_groups.setdefault(a, {})
+            result_groups[a].setdefault(b, {})
+            for c in field_dirs:
+                result_groups[a][b][c] = {g: np.zeros(nef, dtype=complex)
+                                          for g in GROUPS}
         result.setdefault(a, {})
         result[a].setdefault(b, {})
         result_terms.setdefault(a, {})
@@ -668,6 +726,13 @@ def _process_kpoint(system, k, dir_chars, ab_pairs, field_dirs,
                         result_terms[a][b][c][t][efc] = np.sum(
                             f * dQ_band_terms[a][b][c][t]
                         )
+                    if result_groups is not None:
+                        g = result_groups[a][b][c]
+                        g['connection'][efc] = -_connection_prime(
+                            rmtx, dk_rmtx, f[:, None] * nondeg * inv_de,
+                            a, b, c)
+                        g['three_band'][efc] = (
+                            result_terms[a][b][c]['T_3band'][efc])
     elif formulation == 'subspace':
         # Subspace path: Q_occ = Tr[P_occ ∂P_occ ∂P_occ] response, with
         # outer Pauli mask f_p(1-f_q) + one new 'T_mix' piece per ef.
@@ -687,6 +752,14 @@ def _process_kpoint(system, k, dir_chars, ab_pairs, field_dirs,
                     result[a][b][c][efc] = total_abc
                     for t in TERM_NAMES:
                         result_terms[a][b][c][t][efc] = terms_abc[t]
+                    if result_groups is not None:
+                        g = result_groups[a][b][c]
+                        g['connection'][efc] = -_connection_prime(
+                            rmtx, dk_rmtx,
+                            f[:, None] * (1.0 - f[None, :]) * nondeg * inv_de,
+                            a, b, c)
+                        g['three_band'][efc] = (terms_abc['T_3band']
+                                                + terms_abc['T_mix'])
 
     else:
         # Thermal path: δQ^{ab}_T of ρ = f(H) (metal note Eq. eq:final),
@@ -708,7 +781,18 @@ def _process_kpoint(system, k, dir_chars, ab_pairs, field_dirs,
                         vmtx, rmtx, vvmtx, vdiag, inv_de,
                         f, fp, fpp, fd, a, b, c,
                     )
+                    if result_groups is not None:
+                        # engine sign (H' = -E·r): -1 on the note forms
+                        g = result_groups[a][b][c]
+                        g['connection'][efc] = -_connection_prime(
+                            rmtx, dk_rmtx, f[:, None] * fd * F, a, b, c)
+                        g['fermi_surface'][efc] = -_fermi_surface_ibp(
+                            rmtx, vdiag, f, fp, fd, F, a, b, c)
+                        g['three_band'][efc] = (terms_abc['T_3band']
+                                                + terms_abc['T_loop'])
 
+    if return_groups:
+        return result, result_terms, result_tau, result_groups
     return result, result_terms, result_tau
 
 
@@ -882,6 +966,33 @@ def _compute_T_mix_pair(vmtx, rmtx, inv_de, inv_de_p, inv_de_m, a, b, c, f):
     mix_III = R_a * inner_III_lj.T
 
     return mix_II + mix_III
+
+
+# ---------------------------------------------------------------------------
+# Two-piece partition, evaluated literally (see NOTE_GROUPS)
+# ---------------------------------------------------------------------------
+
+def _connection_prime(rmtx, dk_rmtx, w_over, a, b, c):
+    r"""(i') in the +E·r note sign: i Σ_pq (W/ω)_pq [r^c_pq r^{b;a}_qp
+    - r^{a;b}_pq r^c_qp].  `w_over` is the formulation's W_pq/ω_pq table;
+    dk_rmtx[x][y] = r^{x;y} (full, Wannier correction included)."""
+    return 1j * np.sum(w_over * (rmtx[c] * dk_rmtx[b][a].T
+                                 - dk_rmtx[a][b] * rmtx[c].T))
+
+
+def _fermi_surface_ibp(rmtx, vdiag, f, fp, fd, F, a, b, c):
+    r"""Fermi-surface remainder of the integration by parts (thermal path),
+    +E·r note sign:  -i Σ_pq (1/ω_pq) [(∂_b W_pq) r^a_pq r^c_qp
+                                        - (∂_a W_pq) r^c_pq r^b_qp],
+    W_pq = f_p f_pq^2.  Written with regular weights only:
+    (∂_d W)/ω = f'_p v^d_pp f_pq F_pq + 2 f_p F_pq (f'_p v^d_pp - f'_q v^d_qq).
+    Exponentially small in an insulator."""
+    def dW_over(d):
+        g = fp * vdiag[d]
+        return (g[:, None] * fd * F
+                + 2.0 * f[:, None] * F * (g[:, None] - g[None, :]))
+    return -1j * np.sum(dW_over(b) * rmtx[a] * rmtx[c].T
+                        - dW_over(a) * rmtx[c] * rmtx[b].T)
 
 
 # ---------------------------------------------------------------------------
