@@ -417,7 +417,7 @@ calc:
   components: [xz, zx]      # explicit (a,b) pairs, or 'all'
   field_direction: x        # DC field direction c (string or list)
   directions: [x, z]        # only needed when components='all'
-  nk: [60, 60]
+  nk: [60, 60]              # 2 entries (b1, b2) or 3 (adds b3); [n1, n2, 1] == [n1, n2]
   eflist: [2.0]
   kT: 0.1
   eta: 0.1                  # adiabatic broadening (band/subspace only)
@@ -427,12 +427,13 @@ Uses `_compute_dk_rmtx` (Sipe sum rule) borrowed from `nonlinear_optical.py`. Si
 convention: code and PDFs use r = -i*v/w; dk_rmtx[c][a] = r^{c;a} (no sign flip).
 
 **k-resolved output (`save_kresolved`).** Off by default. On, the result dict and the
-`.npz` gain `delta_Q_k[a][b][c]` of shape `(nk1*nk2, nef)` — the **unweighted** per-k
+`.npz` gain `delta_Q_k[a][b][c]` of shape `(N_k, nef)`, N_k = nk1*nk2[*nk3] — the **unweighted** per-k
 integrand, so `delta_Q_k.mean(axis=0) == delta_Q` (verified to 6e-19 on
 `input_delta_Q_test.yaml`, where the per-k values are O(1) and the average is a 1e-17
-symmetry zero) — plus `kpoints` `(nk1*nk2, 3)` Cartesian and `nk_grid` `[nk1, nk2]`.
-The k axis is C-ordered (kc1 outer, kc2 inner), so `dQk[:, ief].reshape(nk1, nk2)` is
-the map and `kpoints.reshape(nk1, nk2, 3)` its axes. Only the total is stored, not the
+symmetry zero) — plus `kpoints` `(N_k, 3)` Cartesian and `nk_grid` (`[nk1, nk2]`, or
+`[nk1, nk2, nk3]` when `nk` had 3 entries). The k axis is C-ordered (kc1 outer, last
+index inner), so `dQk[:, ief].reshape(*nk_grid)` is the map and `kpoints.reshape(*nk_grid, 3)`
+its axes. Only the total is stored, not the
 term decomposition or the RTA piece. MPI-safe: `parallel.gather_array` undoes the
 round-robin scatter, and 4 ranks reproduce serial bit-for-bit. The gather puts a full
 copy on **every** rank — the engine prints the size and warns above 512 MiB. A

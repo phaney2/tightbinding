@@ -559,7 +559,7 @@ formulations remain available.
 calc:
   type: delta_Q
   formulation: thermal      # default | subspace | band
-  nk: [60, 60]              # 2D grid — exactly two entries required
+  nk: [60, 60]              # 2 entries (b1, b2) or 3 (adds b3)
   eflist: [2.0]             # Fermi energies
   kT: 0.1                   # temperature (eV)
   eta: 0.1                  # adiabatic broadening (band/subspace only)
@@ -625,13 +625,16 @@ identically; it dies exponentially in a gapped system.
 per-k integrand of `delta_Q`, so you can plot where in the BZ the response
 comes from:
 
-- `result['delta_Q_k'][a][b][c]` → complex array of shape `(nk1*nk2, nef)`.
-  It is **unweighted** — the `1/(nk1*nk2)` BZ factor is not applied — so
+- `result['delta_Q_k'][a][b][c]` → complex array of shape `(N_k, nef)`, with
+  `N_k = nk1*nk2` (or `nk1*nk2*nk3` on a 3D grid).
+  It is **unweighted** — the `1/N_k` BZ factor is not applied — so
   `delta_Q_k.mean(axis=0)` reproduces `delta_Q[a][b][c]`.
-- `result['kpoints']` → `(nk1*nk2, 3)`, Cartesian, same order.
-- `result['nk_grid']` → `[nk1, nk2]`.
+- `result['kpoints']` → `(N_k, 3)`, Cartesian, same order.
+- `result['nk_grid']` → `[nk1, nk2]`, or `[nk1, nk2, nk3]` when `nk` had three
+  entries.
 
-The k axis is C-ordered (`kc1` outer, `kc2` inner), so reshaping gives the map:
+The k axis is C-ordered (`kc1` outer, last index inner), so reshaping gives the
+map (on a 3D grid, `reshape(*result['nk_grid'])` and pick a `kc3` slice):
 
 ```python
 nk1, nk2 = result['nk_grid']
@@ -642,7 +645,7 @@ plt.pcolormesh(kxy[..., 0], kxy[..., 1], dQk.real, shading='nearest')
 
 Only the total is stored per k — not the term decomposition, not
 `delta_Q_tau`. The arrays are gathered onto **every** MPI rank, so the memory
-cost is `16 * nk1*nk2 * nef` bytes per component *per rank*; the engine prints
+cost is `16 * N_k * nef` bytes per component *per rank*; the engine prints
 the size and warns above 512 MiB. Under MPI the gather restores grid order, so
 the output is identical to a serial run.
 

@@ -961,11 +961,11 @@ Eq. eq:final of `delta_Q_metal_finite_T.pdf` (metals at finite T),
 `Q_tilde` is always empty.
 
 With `calc.save_kresolved: true` it also returns `'delta_Q_k'[a][b][c] ->
-array(nk1*nk2, nef)` — the per-k integrand *before* the `1/(nk1*nk2)` weight,
+array(N_k, nef)` (`N_k = nk1*nk2[*nk3]`) — the per-k integrand *before* the `1/N_k` weight,
 so `delta_Q_k.mean(axis=0) == delta_Q` — together with `'kpoints'`
-`(nk1*nk2, 3)` Cartesian and `'nk_grid'` `[nk1, nk2]`. The k axis follows
-`k_list` order (`kc1` outer, `kc2` inner), so a C-order reshape to
-`(nk1, nk2)` is the BZ map. Only the total is kept, not the term split or the
+`(N_k, 3)` Cartesian and `'nk_grid'` (`[nk1, nk2]`, or `[nk1, nk2, nk3]` when
+`calc.nk` had three entries). The k axis follows `k_list` order (`kc1` outer,
+last index inner), so a C-order reshape to `tuple(nk_grid)` is the BZ map. Only the total is kept, not the term split or the
 RTA piece. Each rank fills its own `(n_local, nef)` slab and
 `parallel.gather_array` scatters them back into grid order, which makes the
 result independent of rank count but leaves a full copy on every rank — the
@@ -1066,8 +1066,12 @@ The four `T_Sipe_*` pieces sum exactly to the full Sipe generalized derivative �
 `wannier_corr` is pre-populated with zeros so the bookkeeping holds whether or
 not the system carries Wannier position matrices.
 
-**k-grid:** 2D only — `nk1, nk2 = calc['nk']` unpacks exactly two entries.
-Periodic spacing `db = b/nk`.
+**k-grid:** `calc['nk']` takes 2 entries (grid in `b1`, `b2`) or 3 (adds `b3`);
+anything else raises. Periodic spacing `db = b/nk`, BZ-centred
+(`tk = -b1/2 - b2/2 [- b3/2] + db1*kc1 + db2*kc2 [+ db3*kc3]`), weight
+`1/(nk1*nk2*nk3)`. With `nk3 == 1` the `b3` offset is skipped entirely, so
+`[n1, n2, 1]` samples the k3 = 0 plane and is bit-identical to `[n1, n2]` —
+which is what 2D systems (vacuum along `a3`) should use.
 
 **Sign convention:** every path corresponds to `H' = -E·r`; notes written with
 `H' = +E·r` differ by an overall minus, verified pointwise. In particular
