@@ -97,6 +97,25 @@ Instead:
 Refer to external documents by *filename* here (e.g. `tmd_warping_note_corrected.pdf`)
 and let `CLAUDE.local.md` say where they live.
 
+**The same rule applies to code and configs, not just to this file.** No
+tracked `.py` or `.yaml` may contain an absolute path to data or to a checkout.
+Three mechanisms, in order of preference:
+
+1. **Derive it from `__file__`** when the target is inside the repo. E.g.
+   `run_convergence.py` builds both its `sys.path` entry and its config path
+   from its own location.
+2. **An environment variable** when the target is outside the repo:
+   `$MASTER_RESPONSE_DIR` for the MATLAB reference inputs,
+   `$MOS2_WANNIER_DIR` for the MoS2 Wannier files.
+3. **In YAML**, write `${VAR}` directly — `config.py` expands environment
+   variables and `~` in `wannier_tb`, `wannier_hr` and `wannier_centres`, and
+   raises if the variable is unset.
+
+A script whose external data is missing should print `SKIPPED:` and exit 0,
+not raise — a traceback there reads like a code failure when it is not.
+
+Record each variable's value for the current machine in `CLAUDE.local.md`.
+
 ## Implementing Formulas from PDFs
 Common workflow: user provides a PDF with derivations, Claude reads the equations and implements them in the calc engine. Key practices:
 - Read the PDF carefully; identify the target equation number and all variable definitions
@@ -780,6 +799,12 @@ directory as argv[1] to include the real-data section),
 ## MATLAB Source Reference
 The original MATLAB code (`master_response`) is the reference when porting and validating.
 Its location is machine-specific — see `CLAUDE.local.md`.
+
+The Pt/NRL example scripts (`examples/run_pt_bands.py`, `compare_bands.py`,
+`debug_pt*.py`) need `Pt.xyz` and `pt.dat` from that directory. They resolve it
+through **`$MASTER_RESPONSE_DIR`** via `examples/_refdata.py`, and print
+`SKIPPED:` and exit 0 when it is unset or the files are absent. Do not put the
+path back into the scripts.
 
 **It is not infallible.** chi^(2) has deliberately diverged from it (see "chi^(2) No Longer
 Matches MATLAB"). Treat MATLAB as the reference for *porting* — establishing that a new Python

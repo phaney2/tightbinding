@@ -1,7 +1,14 @@
 """YAML configuration parsing."""
 
+import os
+
 import numpy as np
 import yaml
+
+#: system keys holding a filesystem path to an input file.  These are expanded
+#: for ``$VAR`` / ``${VAR}`` / ``~`` so a config can be shared between machines
+#: instead of carrying one machine's absolute path.
+_PATH_KEYS = ('wannier_tb', 'wannier_hr', 'wannier_centres')
 
 
 def load_config(path: str) -> dict:
@@ -9,13 +16,37 @@ def load_config(path: str) -> dict:
 
     The returned dict has top-level keys: 'system', 'hopping', 'onsite',
     'calc', 'output'.  Lattice vectors and eflist are converted to numpy arrays.
+
+    Input-file paths under 'system' may use environment variables and ``~``;
+    see ``_PATH_KEYS``.
     """
     with open(path, 'r') as f:
         cfg = yaml.safe_load(f)
 
+    _expand_paths(cfg)
     _validate(cfg)
     _convert_arrays(cfg)
     return cfg
+
+
+def _expand_paths(cfg: dict) -> None:
+    """Expand ``$VAR``/``~`` in input-file paths, and check they resolved.
+
+    An unset variable would otherwise be passed through literally and surface
+    as a confusing 'no such file: ${MOS2_DIR}/mos2_tb.dat' much later.
+    """
+    sys_cfg = cfg.get('system') or {}
+    for key in _PATH_KEYS:
+        raw = sys_cfg.get(key)
+        if not isinstance(raw, str):
+            continue
+        expanded = os.path.expanduser(os.path.expandvars(raw))
+        if '$' in expanded:
+            raise ValueError(
+                f"system.{key} = {raw!r} still contains an unexpanded "
+                f"environment variable after expansion ({expanded!r}). "
+                "Set it, or write a literal path.")
+        sys_cfg[key] = expanded
 
 
 def _validate(cfg: dict) -> None:

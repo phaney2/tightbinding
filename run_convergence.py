@@ -4,9 +4,14 @@ Two cases: ef=2 (in-band) and ef=5 (in-gap).
 eta = kT = 0.1. Doubling nk until chi changes < 5%.
 """
 
-import sys, warnings, time
+import os, sys, warnings, time
 warnings.filterwarnings('ignore')
-sys.path.insert(0, r'C:\Users\haney\tightbinding')
+
+# This script lives at the repo root; derive the import path from its own
+# location rather than hardcoding one machine's checkout.
+REPO = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, REPO)
+CONFIG = os.path.join(REPO, 'examples', 'input_nonlinear_test.yaml')
 
 import numpy as np
 from tightbinding.config import load_config
@@ -51,7 +56,7 @@ def run_convergence(ef_val, label):
     history = []
 
     for nk in nk_values:
-        cfg = load_config(r'C:\Users\haney\tightbinding\examples\input_nonlinear_test.yaml')
+        cfg = load_config(CONFIG)
         cfg['calc']['nk'] = [nk, nk]
         cfg['calc']['eflist'] = [ef_val]
         cfg['calc']['eta'] = 0.1

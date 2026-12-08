@@ -11,8 +11,9 @@ from tightbinding.nrl.hamiltonian_nrl import build_nrl_system
 from tightbinding.bloch import get_H_k
 
 # Paths
-xyz_file = r'C:\Users\haney\master_response\Pt.xyz'
-dat_file = r'C:\Users\haney\master_response\pt.dat'
+from _refdata import skip_if_unavailable                            # noqa: E402
+
+xyz_file, dat_file = skip_if_unavailable()
 
 # Read xyz
 species, sysdata, lattice_vectors = read_xyz(xyz_file)

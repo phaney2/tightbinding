@@ -1,7 +1,7 @@
 # =====================================================================
 # Gapped graphene (trigonally-warped Dirac valleys): field-induced
 # quantum metric  dg^{ab}(E_c),  compared to Eq. 15 of
-#   C:\Users\phaney\wrk\dQ\tmd_warping_note_corrected.pdf
+#   tmd_warping_note_corrected.pdf   (location: see CLAUDE.local.md)
 #
 # Run:
 #     python3 -m tightbinding examples/honeycomb_warp/delta_Q.yaml

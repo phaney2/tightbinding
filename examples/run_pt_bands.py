@@ -11,9 +11,10 @@ from tightbinding.nrl.hamiltonian_nrl import build_nrl_system
 from tightbinding.types import KPath
 from tightbinding.calc.bands import compute_band_structure, plot_bands
 
-# Paths
-xyz_file = r'C:\Users\haney\master_response\Pt.xyz'
-dat_file = r'C:\Users\haney\master_response\pt.dat'
+# Reference inputs: location is machine-specific, see $MASTER_RESPONSE_DIR
+from _refdata import skip_if_unavailable                            # noqa: E402
+
+xyz_file, dat_file = skip_if_unavailable()
 
 # Read xyz
 species, sysdata, lattice_vectors = read_xyz(xyz_file)

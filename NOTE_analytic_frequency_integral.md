@@ -355,8 +355,11 @@ assuming it is easy.
 Scripts and data from the exercise (a separate project directory, read-only
 from here):
 
+(Directory is machine-specific — record where it lives on this machine in
+`CLAUDE.local.md`, as with the reference PDFs.)
+
 ```
-C:\Users\phaney\wrk\dQ\rerun_2026-08\honeycomb\
+<dQ rerun_2026-08>/honeycomb/
     honeycomb_setup.py             model builder, D3h symmetry notes
     run_freq_integral_check.py     analytic F_s + numeric comparison  <-- start here
     plot_freq_integral_check.py    mesh-requirement scaling

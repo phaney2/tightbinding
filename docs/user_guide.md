@@ -229,6 +229,20 @@ The `_tb.dat` format is produced by Wannier90 with `write_tb = .true.` in the `.
 - Position operator matrix elements `<0n|r|Rm>` (parsed and stored for later use in response calculations)
 
 **Notes:**
+- **These paths may use environment variables and `~`.** `wannier_tb`,
+  `wannier_hr` and `wannier_centres` are passed through `os.path.expandvars`
+  and `os.path.expanduser` when the config is loaded, so a config can be shared
+  between machines instead of carrying one machine's absolute path:
+
+  ```yaml
+  system:
+    wannier_tb: ${MOS2_WANNIER_DIR}/mos2_tb.dat
+  ```
+
+  `$VAR`, `${VAR}` and (on Windows) `%VAR%` all work. If the variable is not
+  set, loading fails immediately with a message naming the key — rather than
+  passing the literal `${MOS2_WANNIER_DIR}` through to a confusing
+  file-not-found error later. See `examples/input_wannier_MoS2_tb.yaml`.
 - When using `wannier_tb`, the `lattice_vectors` key is optional — if omitted, the lattice vectors are read from the file. If provided, the config value is ignored and the file's lattice vectors are used.
 - Pass `wannier_centres` for `_tb.dat` input. The Wannier centres set the intra-cell
   displacements of the Bloch phases (the atomic gauge), and the loader builds them from the

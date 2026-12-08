@@ -1,9 +1,17 @@
+# The Wannier files are not in this repository and live somewhere different on
+# every machine, so point at them with an environment variable rather than a
+# literal path (config.py expands $VAR, ${VAR} and ~ in these keys):
+#
+#     $env:MOS2_WANNIER_DIR = "D:\qe\MoS2_wannier"      # PowerShell
+#     export MOS2_WANNIER_DIR=~/wrk/qe/MoS2_wannier     # bash
+#
+# Record the value for this machine in CLAUDE.local.md, not here.
 system:
-  wannier_tb: /home/haney411/wrk/qe/MoS2_wannier/mos2_tb.dat
+  wannier_tb: ${MOS2_WANNIER_DIR}/mos2_tb.dat
   # Recommended for any response calculation on _tb.dat input: the centres set
   # the atomic-gauge Bloch phases and let the loader validate the file's own
   # R=0 position diagonal (see docs/user_guide.md, 'wannier_r').
-  # wannier_centres: /home/haney411/wrk/qe/MoS2_wannier/mos2_centres.xyz
+  # wannier_centres: ${MOS2_WANNIER_DIR}/mos2_centres.xyz
 
 calc:
   type: band_structure

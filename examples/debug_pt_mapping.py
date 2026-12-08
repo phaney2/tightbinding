@@ -8,8 +8,9 @@ from tightbinding.io.xyz import read_xyz
 from tightbinding.nrl.hamiltonian_nrl import build_nrl_system
 from tightbinding.bloch import get_H_k
 
-xyz_file = r'C:\Users\haney\master_response\Pt.xyz'
-dat_file = r'C:\Users\haney\master_response\pt.dat'
+from _refdata import skip_if_unavailable                            # noqa: E402
+
+xyz_file, dat_file = skip_if_unavailable()
 
 species, sysdata, lattice_vectors = read_xyz(xyz_file)
 coords = sysdata[:, 0:3]
